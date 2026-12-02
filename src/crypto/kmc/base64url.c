@@ -158,8 +158,7 @@ void base64urlEncode(const void *input, size_t inputLen, char_t *output, size_t 
     }
 }
 
-int32_t base64urlDecode_rempadding(size_t inputLen, uint32_t value, size_t *n, uint8_t *p,
-                                   size_t decoded_buffer_size)
+int32_t base64urlDecode_rempadding(size_t inputLen, uint32_t value, size_t *n, uint8_t *p, size_t decoded_buffer_size)
 {
     size_t remaining_bytes = 0;
 
@@ -232,8 +231,7 @@ int32_t base64urlDecode(const char_t *input, size_t inputLen, void *output, size
         padding++;
     }
 
-    if (padding > 2 || (padding == 1 && (inputLen % 4) != 3) ||
-        (padding == 2 && (inputLen % 4) != 2))
+    if (padding > 2 || (padding == 1 && (inputLen % 4) != 3) || (padding == 2 && (inputLen % 4) != 2))
         return ERROR_INVALID_LENGTH;
 
     // Check the length of the input string

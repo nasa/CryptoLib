@@ -487,9 +487,9 @@ UTEST(TM_PROCESS_SECURITY, SECONDARY_HDR_PRESENT_PLAINTEXT)
                                                         &tm_current_managed_parameters_struct);
 
     // Now, byte by byte verify the static frame in memory is equivalent to what we started with
-    uint16_t sh_len = Crypto_Get_Security_Header_Length(sa_ptr);
+    uint16_t sh_len            = Crypto_Get_Security_Header_Length(sa_ptr);
     uint16_t secondary_hdr_len = ((uint8_t)truth_tm_b[TM_FRAME_PRIMARYHEADER_SIZE] & 0x3F) + 1;
-    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
+    uint16_t offset            = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
     for (int i = 0; i < tm_frame->tm_pdu_len; i++)
     {
         // printf("Checking %02x against %02X\n", tm_frame->tm_pdu[i], (uint8_t)*(truth_tm_b + offset + i));
@@ -661,9 +661,9 @@ UTEST(TM_PROCESS_SECURITY, SECONDARY_HDR_PRESENT_MAC)
     status = Crypto_TM_ProcessSecurity((uint8_t *)framed_tm_b, framed_tm_len, tm_frame, &processed_tm_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
     // Now, byte by byte verify the static frame in memory is equivalent to what we started with
-    uint16_t sh_len = Crypto_Get_Security_Header_Length(sa_ptr);
+    uint16_t sh_len            = Crypto_Get_Security_Header_Length(sa_ptr);
     uint16_t secondary_hdr_len = ((uint8_t)truth_tm_b[TM_FRAME_PRIMARYHEADER_SIZE] & 0x3F) + 1;
-    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
+    uint16_t offset            = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
     for (int i = 0; i < tm_frame->tm_pdu_len; i++)
     {
         // printf("Checking %02x against %02X\n", ptr_processed_frame[i], (uint8_t)*(truth_tm_b + i));
@@ -2419,10 +2419,10 @@ UTEST(TM_PROCESS, TM_PROCESS_Secondary_Hdr_Missing_First_Byte)
     Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
 
-    uint8_t short_frame[6] = {0x02, 0xC0, 0, 0, 0x80, 0};
-    uint8_t truncated_secondary_header[7] = {0x02, 0xC0, 0, 0, 0x80, 0, 0};
-    TM_t processed_frame = {0};
-    uint16_t processed_length = 0;
+    uint8_t  short_frame[6]                = {0x02, 0xC0, 0, 0, 0x80, 0};
+    uint8_t  truncated_secondary_header[7] = {0x02, 0xC0, 0, 0, 0x80, 0, 0};
+    TM_t     processed_frame               = {0};
+    uint16_t processed_length              = 0;
 
     ASSERT_EQ(CRYPTO_LIB_ERR_TM_SECONDARY_HDR_SIZE,
               Crypto_TM_ProcessSecurity(short_frame, sizeof(short_frame), &processed_frame, &processed_length));
@@ -2443,14 +2443,12 @@ UTEST(TM_PROCESS, TM_PROCESS_Secondary_Hdr_Payload_Offset)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
 
-    uint8_t frame[] = {0x00, 0x30, 0x00, 0x00, 0x80, 0x00, 0x01, 0xAA, 0x00, 0x01,
-                       0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
-                       0x11, 0x11, 0xDE, 0xAD, 0xBE, 0xEF};
-    TM_t processed_frame = {0};
+    uint8_t  frame[]          = {0x00, 0x30, 0x00, 0x00, 0x80, 0x00, 0x01, 0xAA, 0x00, 0x01, 0x11, 0x11, 0x11,
+                                 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xDE, 0xAD, 0xBE, 0xEF};
+    TM_t     processed_frame  = {0};
     uint16_t processed_length = 0;
 
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
-              Crypto_TM_ProcessSecurity(frame, sizeof(frame), &processed_frame, &processed_length));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TM_ProcessSecurity(frame, sizeof(frame), &processed_frame, &processed_length));
     ASSERT_EQ(1, processed_frame.tm_sec_header.spi);
     ASSERT_EQ(4, processed_frame.tm_pdu_len);
     ASSERT_EQ(0, memcmp(processed_frame.tm_pdu, frame + 22, 4));

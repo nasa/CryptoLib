@@ -37,8 +37,7 @@ static const uint8_t base64urlDecTable[128] = {
 #define ERROR_INVALID_CHARACTER 23
 #define NO_ERROR                0
 
-int32_t base64urlDecode_rempadding(size_t inputLen, uint32_t value, size_t *n, uint8_t *p,
-                                   size_t decoded_buffer_size)
+int32_t base64urlDecode_rempadding(size_t inputLen, uint32_t value, size_t *n, uint8_t *p, size_t decoded_buffer_size)
 {
     size_t remaining_bytes = 0;
 
@@ -101,8 +100,7 @@ int32_t base64urlDecode(const char_t *input, size_t inputLen, void *output, size
         padding++;
     }
 
-    if (padding > 2 || (padding == 1 && (inputLen % 4) != 3) ||
-        (padding == 2 && (inputLen % 4) != 2))
+    if (padding > 2 || (padding == 1 && (inputLen % 4) != 3) || (padding == 2 && (inputLen % 4) != 2))
         return ERROR_INVALID_LENGTH;
 
     // Check the length of the input string
@@ -194,7 +192,7 @@ UTEST(CRYPTO_B64URL, OVERSIZE_DECODE)
     // Success Case, This_one_is_just_the_right_size (len = 31)
     char    *ciphertext_base64      = "VGhpc19vbmVfaXNfanVzdF90aGVfcmlnaHRfc2l6ZQ==";
     size_t   len_data_out           = 15;
-    size_t   decoded_buffer_size    = (len_data_out) * 2 + 1; // 31
+    size_t   decoded_buffer_size    = (len_data_out)*2 + 1; // 31
     uint8_t *ciphertext_decoded     = malloc(decoded_buffer_size);
     size_t   ciphertext_decoded_len = 0;
     status = base64urlDecode(ciphertext_base64, strlen(ciphertext_base64), ciphertext_decoded, decoded_buffer_size,
@@ -244,9 +242,9 @@ UTEST(CRYPTO_B64URL, UINT16_WRAPAROUND_IS_REJECTED)
 {
     const size_t encoded_length = 87384;
     const size_t decoded_length = 65538;
-    char        *encoded         = malloc(encoded_length);
-    uint8_t     *decoded         = malloc(decoded_length);
-    size_t       output_length   = decoded_length;
+    char        *encoded        = malloc(encoded_length);
+    uint8_t     *decoded        = malloc(decoded_length);
+    size_t       output_length  = decoded_length;
 
     ASSERT_NE(NULL, encoded);
     ASSERT_NE(NULL, decoded);
@@ -257,15 +255,13 @@ UTEST(CRYPTO_B64URL, UINT16_WRAPAROUND_IS_REJECTED)
         memset(decoded, 0xA5, decoded_length);
 
         // 65538 truncated to 2 when the expected length was stored in uint16_t.
-        ASSERT_EQ(ERROR_INVALID_LENGTH,
-                  base64urlDecode(encoded, encoded_length, decoded, 2, &output_length));
+        ASSERT_EQ(ERROR_INVALID_LENGTH, base64urlDecode(encoded, encoded_length, decoded, 2, &output_length));
         ASSERT_EQ((size_t)0, output_length);
         ASSERT_EQ(0xA5, decoded[0]);
         ASSERT_EQ(0xA5, decoded[decoded_length - 1]);
         printf("Status: %d\n\n", ERROR_INVALID_LENGTH);
 
-        ASSERT_EQ(NO_ERROR,
-                  base64urlDecode(encoded, encoded_length, decoded, decoded_length, &output_length));
+        ASSERT_EQ(NO_ERROR, base64urlDecode(encoded, encoded_length, decoded, decoded_length, &output_length));
         ASSERT_EQ(decoded_length, output_length);
         printf("Status: %d\n\n", NO_ERROR);
     }

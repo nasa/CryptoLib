@@ -1273,23 +1273,23 @@ UTEST(TC_PROCESS, TC_MISSING_KEY_IDS)
     remove("sa_save_file.bin");
     Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
                             IV_INTERNAL);
-    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_FALSE, TC_NO_PUS_HDR,
-                     TC_IGNORE_ANTI_REPLAY_FALSE, TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE,
-                     TC_CHECK_FECF_FALSE, 0x3F, SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_FALSE, TC_NO_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
     TCGvcidManagedParameters_t managed_parameters = {0, 0x0003, 0, TC_NO_FECF, TC_NO_SEGMENT_HDRS, 1024, 1};
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TC_Gvcid_Managed_Parameters(managed_parameters));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
 
-    SecurityAssociation_t sa = {0};
-    crypto_key_t *ekp = NULL;
-    crypto_key_t *akp = NULL;
+    SecurityAssociation_t sa  = {0};
+    crypto_key_t         *ekp = NULL;
+    crypto_key_t         *akp = NULL;
 
-    sa.est = 1;
+    sa.est  = 1;
     sa.ekid = NUM_KEYS;
     ASSERT_EQ(CRYPTO_LIB_ERR_KEY_ID_ERROR, Crypto_TC_Get_Keys(&ekp, &akp, &sa));
 
-    sa.est = 0;
-    sa.ast = 1;
+    sa.est  = 0;
+    sa.ast  = 1;
     sa.akid = NUM_KEYS;
     ASSERT_EQ(CRYPTO_LIB_ERR_KEY_ID_ERROR, Crypto_TC_Get_Keys(&ekp, &akp, &sa));
     Crypto_Shutdown();
@@ -1815,11 +1815,11 @@ UTEST(TC_PROCESS, KEY_LENGTH_ERROR)
     // Expose/setup SAs for testing
     SecurityAssociation_t *test_association;
     sa_if->sa_get_from_spi(3, &test_association);
-    test_association->ast            = 1;
-    test_association->stmacf_len     = 16;
-    test_association->shplf_len      = 0;
-    test_association->sa_state       = SA_OPERATIONAL;
-    test_association->abm_len        = ABM_SIZE;
+    test_association->ast        = 1;
+    test_association->stmacf_len = 16;
+    test_association->shplf_len  = 0;
+    test_association->sa_state   = SA_OPERATIONAL;
+    test_association->abm_len    = ABM_SIZE;
     memset(test_association->abm, 0x00, ABM_SIZE);
 
     crypto_key_t *ekp = NULL;
@@ -1875,8 +1875,8 @@ UTEST(TC_PROCESS, PAD_UNDERFLOW_ERROR)
     // Expose/setup SAs for testing
     SecurityAssociation_t *test_association;
     sa_if->sa_get_from_spi(6, &test_association);
-    test_association->sa_state       = SA_OPERATIONAL;
-    test_association->ekid           = 2;
+    test_association->sa_state = SA_OPERATIONAL;
+    test_association->ekid     = 2;
 
     crypto_key_t *ekp = NULL;
     ekp               = key_if->get_key(test_association->ekid);

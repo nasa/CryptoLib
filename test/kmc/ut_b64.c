@@ -47,8 +47,7 @@ static const uint8_t base64DecTable[128] = {
 #define NO_ERROR                0
 
 // local copy of function from base64.c
-int32_t base64Decode(const char_t *input, size_t inputLen, void *output, size_t decoded_buffer_size,
-                     size_t *outputLen)
+int32_t base64Decode(const char_t *input, size_t inputLen, void *output, size_t decoded_buffer_size, size_t *outputLen)
 {
     int32_t  error;
     uint32_t value;
@@ -229,7 +228,7 @@ UTEST(CRYPTO_B64, OVERSIZE_DECODE)
     // Success Case, This_one_is_just_the_right_size (len = 31)
     char    *ciphertext_base64      = "VGhpc19vbmVfaXNfanVzdF90aGVfcmlnaHRfc2l6ZQ==";
     size_t   len_data_out           = 15;
-    size_t   decoded_buffer_size    = (len_data_out) * 2 + 1; // 31
+    size_t   decoded_buffer_size    = (len_data_out)*2 + 1; // 31
     uint8_t *ciphertext_decoded     = malloc(decoded_buffer_size);
     size_t   ciphertext_decoded_len = 0;
     status = base64Decode(ciphertext_base64, strlen(ciphertext_base64), ciphertext_decoded, decoded_buffer_size,
@@ -253,7 +252,7 @@ UTEST(CRYPTO_B64, OVERSIZE_DECODE)
     // Failure Case, This_one_is_2_too_short (len = 23)
     ciphertext_base64      = "VGhpc19vbmVfaXNfMl90b29fc2hvcnQ=";
     len_data_out           = 10;
-    decoded_buffer_size    = (len_data_out) * 2 + 1;
+    decoded_buffer_size    = (len_data_out)*2 + 1;
     ciphertext_decoded     = malloc(decoded_buffer_size);
     ciphertext_decoded_len = 0;
     status = base64Decode(ciphertext_base64, strlen(ciphertext_base64), ciphertext_decoded, decoded_buffer_size,
@@ -278,10 +277,10 @@ UTEST(CRYPTO_B64, OVERSIZE_DECODE)
     char oversize_ciphertext[90001];
     memset(oversize_ciphertext, 'A', 90000);
     oversize_ciphertext[90000] = '\0';
-    len_data_out           = 33750;
-    decoded_buffer_size    = (len_data_out)*2 + 1;
-    ciphertext_decoded     = malloc(decoded_buffer_size);
-    ciphertext_decoded_len = 0;
+    len_data_out               = 33750;
+    decoded_buffer_size        = (len_data_out)*2 + 1;
+    ciphertext_decoded         = malloc(decoded_buffer_size);
+    ciphertext_decoded_len     = 0;
     status = base64Decode(oversize_ciphertext, strlen(oversize_ciphertext), ciphertext_decoded, decoded_buffer_size,
                           &ciphertext_decoded_len);
     printf("Status: %d\n\n", status);
@@ -293,9 +292,9 @@ UTEST(CRYPTO_B64, UINT16_WRAPAROUND_IS_REJECTED)
 {
     const size_t encoded_length = 87384;
     const size_t decoded_length = 65538;
-    char        *encoded         = malloc(encoded_length);
-    uint8_t     *decoded         = malloc(decoded_length);
-    size_t       output_length   = decoded_length;
+    char        *encoded        = malloc(encoded_length);
+    uint8_t     *decoded        = malloc(decoded_length);
+    size_t       output_length  = decoded_length;
 
     ASSERT_NE(NULL, encoded);
     ASSERT_NE(NULL, decoded);
@@ -306,15 +305,13 @@ UTEST(CRYPTO_B64, UINT16_WRAPAROUND_IS_REJECTED)
         memset(decoded, 0xA5, decoded_length);
 
         // 65538 truncated to 2 when the expected length was stored in uint16_t.
-        ASSERT_EQ(ERROR_INVALID_LENGTH,
-                  base64Decode(encoded, encoded_length, decoded, 2, &output_length));
+        ASSERT_EQ(ERROR_INVALID_LENGTH, base64Decode(encoded, encoded_length, decoded, 2, &output_length));
         ASSERT_EQ((size_t)0, output_length);
         ASSERT_EQ(0xA5, decoded[0]);
         ASSERT_EQ(0xA5, decoded[decoded_length - 1]);
         printf("Status: %d\n\n", ERROR_INVALID_LENGTH);
 
-        ASSERT_EQ(NO_ERROR,
-                  base64Decode(encoded, encoded_length, decoded, decoded_length, &output_length));
+        ASSERT_EQ(NO_ERROR, base64Decode(encoded, encoded_length, decoded, decoded_length, &output_length));
         ASSERT_EQ(decoded_length, output_length);
         printf("Status: %d\n\n", NO_ERROR);
     }

@@ -1722,7 +1722,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     uint32_t padding = 0;
     for (int i = 0; i < sa_ptr->shplf_len; i++)
     {
-        padding |= p_ingest[aos_hdr_len + aos_current_managed_parameters_struct.aos_iz_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + i]
+        padding |= p_ingest[aos_hdr_len + aos_current_managed_parameters_struct.aos_iz_len + SPI_LEN +
+                            sa_ptr->shivf_len + sa_ptr->shsnf_len + i]
                    << (8 * (sa_ptr->shplf_len - 1 - i));
     }
 

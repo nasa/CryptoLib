@@ -888,7 +888,7 @@ UTEST(TC_PROCESS_SECURITY, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
     encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
 
     TC_t *tc_frame = calloc(1, TC_SIZE);
-    status = Crypto_TC_ProcessSecurity((uint8_t *)encrypted_frame, &encrypted_frame_len, tc_frame);
+    status         = Crypto_TC_ProcessSecurity((uint8_t *)encrypted_frame, &encrypted_frame_len, tc_frame);
     ASSERT_EQ(CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH, status);
 
     free(encrypted_frame);
@@ -918,7 +918,7 @@ UTEST(TC_APPLY_SECURITY, KMC_KEY_ERROR_ROOT_CAUSE)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     SecurityAssociation_t *sa_ptr = NULL;
-    status = sa_if->sa_get_from_spi(2, &sa_ptr);
+    status                        = sa_if->sa_get_from_spi(2, &sa_ptr);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
     snprintf(sa_ptr->ek_ref, REF_SIZE, "kmc/test/key-does-not-exist");
 
@@ -972,7 +972,6 @@ UTEST(TC_PROCESS_SECURITY, KMC_BAD_MAC_CMAC)
 
     return_val = Crypto_TC_ProcessSecurity((uint8_t *)raw_tc_sdls_ping_b, &raw_tc_sdls_ping_len, tc_frame);
     ASSERT_EQ(CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_MAC_VALIDATION_ERROR, return_val);
-
 
     Crypto_Shutdown();
     free(raw_tc_sdls_ping_b);

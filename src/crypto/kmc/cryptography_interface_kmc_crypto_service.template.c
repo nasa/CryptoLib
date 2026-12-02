@@ -403,7 +403,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                 {
                     if (strcmp(token, "initialVector") == 0)
                     {
-                        token                          = strtok_r(NULL, ":", &inner_loop);
+                        token = strtok_r(NULL, ":", &inner_loop);
                         if (token == NULL)
                         {
                             free(chunk_write);
@@ -423,7 +423,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                         }
                         printf("\n");
 #endif
-                        size_t decoded_buffer_size = (iv_len) * 2 + 1;
+                        size_t decoded_buffer_size = (iv_len)*2 + 1;
                         char  *iv_decoded          = malloc(decoded_buffer_size);
                         size_t iv_decoded_len      = 0;
                         if (base64urlDecode(ciphertext_token_base64, cipher_text_token_len, iv_decoded,
@@ -519,7 +519,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
 
     /* JSON Response Handling End */
 
-    size_t   decoded_buffer_size    = (len_data_out) * 2 + 1;
+    size_t   decoded_buffer_size    = (len_data_out)*2 + 1;
     uint8_t *ciphertext_decoded     = malloc(decoded_buffer_size);
     size_t   ciphertext_decoded_len = 0;
     if (base64Decode(ciphertext_base64, strlen(ciphertext_base64), ciphertext_decoded, decoded_buffer_size,
@@ -775,7 +775,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
 
     /* JSON Response Handling End */
 
-    size_t   decoded_buffer_size   = (len_data_out) * 2 + 1;
+    size_t   decoded_buffer_size   = (len_data_out)*2 + 1;
     uint8_t *cleartext_decoded     = malloc(decoded_buffer_size);
     size_t   cleartext_decoded_len = 0;
     if (base64Decode(cleartext_base64, strlen(cleartext_base64), cleartext_decoded, decoded_buffer_size,
@@ -1049,10 +1049,10 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     /* JSON Response Handling End */
 
     // https://stackoverflow.com/questions/13378815/base64-length-calculation
-    size_t   icv_encoded_len      = strlen(icv_base64);
-    size_t   decoded_buffer_size  = (icv_encoded_len / 4) * 3 + ((icv_encoded_len % 4) * 3) / 4 + 1;
-    uint8_t *icv_decoded          = calloc(1, decoded_buffer_size);
-    size_t   icv_decoded_len      = 0;
+    size_t   icv_encoded_len     = strlen(icv_base64);
+    size_t   decoded_buffer_size = (icv_encoded_len / 4) * 3 + ((icv_encoded_len % 4) * 3) / 4 + 1;
+    uint8_t *icv_decoded         = calloc(1, decoded_buffer_size);
+    size_t   icv_decoded_len     = 0;
     if (base64urlDecode(icv_base64, icv_encoded_len, icv_decoded, decoded_buffer_size, &icv_decoded_len) != 0)
     {
         free(chunk_write);
@@ -1556,7 +1556,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                 {
                     if (strcmp(token, "initialVector") == 0)
                     {
-                        token                          = strtok_r(NULL, ":", &inner_loop);
+                        token = strtok_r(NULL, ":", &inner_loop);
                         if (token == NULL)
                         {
                             free(chunk_write);
@@ -1576,7 +1576,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                         }
                         printf("\n");
 #endif
-                        size_t decoded_buffer_size = (iv_len) * 2 + 1;
+                        size_t decoded_buffer_size = (iv_len)*2 + 1;
                         char  *iv_decoded          = malloc(decoded_buffer_size);
                         size_t iv_decoded_len      = 0;
                         if (base64urlDecode(ciphertext_token_base64, cipher_text_token_len, iv_decoded,
@@ -2429,8 +2429,8 @@ static int32_t parse_kmc_error_response(const char *json, jsmntok_t *tokens, int
 {
     static const struct
     {
-        const char  *name;
-        int32_t value;
+        const char *name;
+        int32_t     value;
     } root_cause_map[] = {
         {"AUTH_TAG_MISMATCH", CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH},
         {"BAD_PADDING", CRYPTOGRAPHY_KMC_BAD_PADDING},
@@ -2468,13 +2468,11 @@ static int32_t parse_kmc_error_response(const char *json, jsmntok_t *tokens, int
 
     if (error_code != NULL)
     {
-        fprintf(stderr, "KMC Crypto Error Code: %.*s\n", error_code->end - error_code->start,
-                json + error_code->start);
+        fprintf(stderr, "KMC Crypto Error Code: %.*s\n", error_code->end - error_code->start, json + error_code->start);
     }
     if (root_cause != NULL)
     {
-        fprintf(stderr, "KMC Crypto Root Cause: %.*s\n", root_cause->end - root_cause->start,
-                json + root_cause->start);
+        fprintf(stderr, "KMC Crypto Root Cause: %.*s\n", root_cause->end - root_cause->start, json + root_cause->start);
         status = CRYPTOGRAPHY_KMC_UNKNOWN;
         for (size_t map_idx = 0; map_idx < sizeof(root_cause_map) / sizeof(root_cause_map[0]); map_idx++)
         {

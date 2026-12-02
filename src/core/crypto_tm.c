@@ -1826,8 +1826,7 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
     // byte_idx points to the PDU; retain the SPI offset for the final struct copy.
-    uint16_t security_header_idx =
-        byte_idx - (SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len);
+    uint16_t security_header_idx = byte_idx - (SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len);
     if (sa_service_type != SA_PLAINTEXT && ecs_is_aead_algorithm == CRYPTO_TRUE)
     {
         status = Crypto_TM_Do_Decrypt_AEAD(sa_service_type, p_ingest, p_new_dec_frame, byte_idx, pdu_len, ekp, akp,

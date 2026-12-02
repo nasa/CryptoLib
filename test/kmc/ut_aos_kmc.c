@@ -1127,14 +1127,14 @@ UTEST(AOS_PROCESS_KMC, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
                                      CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
 
     AOSGvcidManagedParameters_t managed_parameters = {.tfvn           = 1,
-                                                       .scid           = 44,
-                                                       .vcid           = 7,
-                                                       .has_fecf       = AOS_HAS_FECF,
-                                                       .aos_has_fhec   = AOS_NO_FHEC,
-                                                       .aos_has_iz     = AOS_NO_IZ,
-                                                       .has_ocf        = AOS_NO_OCF,
-                                                       .max_frame_size = 100,
-                                                       .set_flag       = 1};
+                                                      .scid           = 44,
+                                                      .vcid           = 7,
+                                                      .has_fecf       = AOS_HAS_FECF,
+                                                      .aos_has_fhec   = AOS_NO_FHEC,
+                                                      .aos_has_iz     = AOS_NO_IZ,
+                                                      .has_ocf        = AOS_NO_OCF,
+                                                      .max_frame_size = 100,
+                                                      .set_flag       = 1};
     Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(managed_parameters);
     status = Crypto_Init();
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
@@ -1151,8 +1151,8 @@ UTEST(AOS_PROCESS_KMC, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
 
     AOS_t   *aos_frame           = calloc(1, sizeof(AOS_t));
     uint16_t processed_frame_len = 0;
-    status = Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame,
-                                        &processed_frame_len);
+    status =
+        Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame, &processed_frame_len);
     ASSERT_EQ(CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH, status);
 
     free(encrypted_frame);
@@ -1175,7 +1175,7 @@ UTEST(AOS_PROCESS_KMC, KMC_BAD_PADDING_ROOT_CAUSE)
                                      CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
 
     AOSGvcidManagedParameters_t managed_parameters = {1,         0x0003, 58,  AOS_HAS_FECF, AOS_NO_FHEC,
-                                                       AOS_NO_IZ, 0,      171, AOS_NO_OCF,   1};
+                                                      AOS_NO_IZ, 0,      171, AOS_NO_OCF,   1};
     Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(managed_parameters);
     status = Crypto_Init();
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
@@ -1194,8 +1194,8 @@ UTEST(AOS_PROCESS_KMC, KMC_BAD_PADDING_ROOT_CAUSE)
 
     AOS_t   *aos_frame           = calloc(1, sizeof(AOS_t));
     uint16_t processed_frame_len = 0;
-    status = Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame,
-                                        &processed_frame_len);
+    status =
+        Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame, &processed_frame_len);
     ASSERT_EQ(CRYPTOGRAPHY_KMC_BAD_PADDING, status);
 
     free(encrypted_frame);
