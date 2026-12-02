@@ -358,7 +358,7 @@ UTEST(TC_APPLY_SECURITY, BAD_HOSTNAME)
 
     return_val =
         Crypto_TC_ApplySecurity((uint8_t *)raw_tc_sdls_ping_b, raw_tc_sdls_ping_len, &ptr_enc_frame, &enc_frame_len);
-    ASSERT_EQ(CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE, return_val);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE, return_val);
 
     Crypto_Shutdown();
     free(raw_tc_sdls_ping_b);
@@ -484,7 +484,7 @@ UTEST(TC_APPLY_SECURITY, BAD_PROTOCOL)
 
     return_val =
         Crypto_TC_ApplySecurity((uint8_t *)raw_tc_sdls_ping_b, raw_tc_sdls_ping_len, &ptr_enc_frame, &enc_frame_len);
-    ASSERT_EQ(CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE, return_val);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE, return_val);
 
     Crypto_Shutdown();
     free(raw_tc_sdls_ping_b);
@@ -852,6 +852,131 @@ UTEST(TC_APPLY_SECURITY, ENC_GCM_TRUNC_IV_AEAD)
     free(frame);
     free(process_frame_b);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, return_val);
+}
+
+UTEST(TC_PROCESS_SECURITY, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO, IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    reload_db();
+
+    TCGvcidManagedParameters_t managed_parameters = {
+        .tfvn = 0, .scid = 44, .vcid = 13, TC_HAS_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    char *encrypted_frame_hex =
+        "202C34850000002A32E094234A245A1470314565000000025243F797B84C4B036DB75FB86A62E034F536A083217DEB960"
+        "C890EF5E925B67CA3A4CDA03F8EBC9AD1349E8759FC967B2D9430D0E91C8FA3DEEC620C856A6BFC896806E346C45F0410"
+        "5BD1D155401CF439DC72B09E39586918F1B14504ED306CFD6E69354BECDBF3CCA6F9A61344";
+    char *encrypted_frame     = NULL;
+    int   encrypted_frame_len = 0;
+    hex_conversion(encrypted_frame_hex, &encrypted_frame, &encrypted_frame_len);
+
+    // Corrupt the final authentication-tag byte while preserving the two-byte FECF.
+    encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
+
+    TC_t *tc_frame = calloc(1, TC_SIZE);
+    status = Crypto_TC_ProcessSecurity((uint8_t *)encrypted_frame, &encrypted_frame_len, tc_frame);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH, status);
+
+    free(encrypted_frame);
+    free(tc_frame);
+    Crypto_Shutdown();
+}
+
+UTEST(TC_APPLY_SECURITY, KMC_KEY_ERROR_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    reload_db();
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO,
+                            IV_CRYPTO_MODULE);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_TRUE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    TCGvcidManagedParameters_t managed_parameters = {0, 0x0003, 0, TC_HAS_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    SecurityAssociation_t *sa_ptr = NULL;
+    status = sa_if->sa_get_from_spi(2, &sa_ptr);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    snprintf(sa_ptr->ek_ref, REF_SIZE, "kmc/test/key-does-not-exist");
+
+    uint8_t plaintext[16]  = {0};
+    uint8_t ciphertext[32] = {0};
+    uint8_t ecs            = CRYPTO_CIPHER_AES256_CBC;
+    status = cryptography_if->cryptography_encrypt(ciphertext, sizeof(ciphertext), plaintext, sizeof(plaintext), NULL,
+                                                   0, sa_ptr, sa_ptr->iv, sa_ptr->iv_len, &ecs, 0, NULL);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_KEY_ERROR, status);
+
+    free(sa_ptr);
+    Crypto_Shutdown();
+}
+
+UTEST(TC_PROCESS_SECURITY, KMC_BAD_MAC_CMAC)
+{
+    remove("sa_save_file.bin");
+    int32_t return_val = CRYPTO_LIB_ERROR;
+    reload_db();
+    // Setup & Initialize CryptoLib
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO,
+                            IV_CRYPTO_MODULE);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_TRUE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_TRUE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    //                                            "https", "itc.kmc.nasa.gov"
+    return_val =
+        Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                         CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, return_val);
+    TCGvcidManagedParameters_t TC_UT_Managed_Parameters = {0, 0x002C, 7, TC_HAS_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_UT_Managed_Parameters);
+    return_val = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, return_val);
+
+    // Setup & Initialize CryptoLib
+    char *raw_tc_sdls_ping_h =
+        "002C1CB91800000B00000001000C08010000000F00112233445566778899AABBCCDDEEFFA107FF000006D2ABBABBAABBAABBAABBAABBAA"
+        "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
+        "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAA"
+        "BBAABB370483FEA7CCDAB38CEE610B3C1D49339017"; // changed last byte of mac to 0x33 from 0x22
+    uint8_t *raw_tc_sdls_ping_b   = NULL;
+    int      raw_tc_sdls_ping_len = 0;
+    hex_conversion(raw_tc_sdls_ping_h, (char **)&raw_tc_sdls_ping_b, &raw_tc_sdls_ping_len);
+
+    TC_t *tc_frame;
+    tc_frame = malloc(sizeof(uint8_t) * TC_SIZE);
+    memset(tc_frame, 0, (sizeof(uint8_t) * TC_SIZE));
+
+    return_val = Crypto_TC_ProcessSecurity((uint8_t *)raw_tc_sdls_ping_b, &raw_tc_sdls_ping_len, tc_frame);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_MAC_VALIDATION_ERROR, return_val);
+
+
+    Crypto_Shutdown();
+    free(raw_tc_sdls_ping_b);
+    free(tc_frame);
 }
 
 // /**

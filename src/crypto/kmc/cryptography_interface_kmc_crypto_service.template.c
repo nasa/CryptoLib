@@ -94,6 +94,7 @@ static size_t  write_callback(void *data, size_t size, size_t nmemb, void *userp
 static size_t  read_callback(char *dest, size_t size, size_t nmemb, void *userp);
 static char   *int_to_str(uint32_t int_src, uint32_t *converted_str_length);
 static int     jsoneq(const char *json, jsmntok_t *tok, const char *s);
+static int32_t parse_kmc_error_response(const char *json, jsmntok_t *tokens, int token_count);
 
 /*
 ** Module Variables
@@ -282,7 +283,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
 
     if (sa_ptr->ek_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
         free(iv_base64);
         return status;
     }
@@ -348,6 +349,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     if (status != CRYPTO_LIB_SUCCESS)
     {
         free(chunk_read);
+        free(chunk_write->response);
         free(chunk_write);
         return status;
     }
@@ -365,7 +367,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     // Find the 'base64ciphertext' token
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -406,7 +408,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                         {
                             free(chunk_write);
                             free(ciphertext_IV_base64);
-                            return CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+                            return CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
                         }
                         char  *ciphertext_token_base64 = malloc(strlen(token));
                         size_t cipher_text_token_len   = strlen(token);
@@ -431,7 +433,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                             free(iv_decoded);
                             free(ciphertext_token_base64);
                             free(ciphertext_IV_base64);
-                            return CRYPTOGRAHPY_KMC_BASE64URL_DECRYPT_ERROR;
+                            return CRYPTOGRAPHY_KMC_BASE64URL_DECRYPT_ERROR;
                         }
 #ifdef DEBUG
                         printf("Decoded IV Text Length: %ld\n", iv_decoded_len);
@@ -495,8 +497,10 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
+                free(chunk_write->response);
                 free(chunk_write);
                 free(http_code_str);
                 return status;
@@ -508,7 +512,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     }
     if (ciphertext_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
         free(chunk_write);
         return status;
     }
@@ -524,7 +528,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
         free(chunk_write);
         free(ciphertext_decoded);
         free(ciphertext_base64);
-        return CRYPTOGRAHPY_KMC_BASE64_DECRYPT_ERROR;
+        return CRYPTOGRAPHY_KMC_BASE64_DECRYPT_ERROR;
     }
 #ifdef DEBUG
     printf("Decoded Cipher Text Length: %ld\n", ciphertext_decoded_len);
@@ -615,7 +619,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
 
     if (sa_ptr->ek_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
         free(iv_base64);
         return status;
     }
@@ -676,6 +680,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     if (status != CRYPTO_LIB_SUCCESS)
     {
         free(chunk_read);
+        free(chunk_write->response);
         free(chunk_write);
         return status;
     }
@@ -692,7 +697,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     // Find the 'base64ciphertext' token
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -742,9 +747,11 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
                 free(chunk_read);
+                free(chunk_write->response);
                 free(chunk_write);
                 free(http_code_str);
                 if (ciphertext_found)
@@ -760,7 +767,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     }
     if (ciphertext_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
         free(chunk_read);
         free(chunk_write);
         return status;
@@ -776,7 +783,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     {
         free(chunk_write);
         free(cleartext_decoded);
-        return CRYPTOGRAHPY_KMC_BASE64_DECRYPT_ERROR;
+        return CRYPTOGRAPHY_KMC_BASE64_DECRYPT_ERROR;
     }
 #ifdef DEBUG
     printf("Decoded Cipher Text Length: %ld\n", cleartext_decoded_len);
@@ -847,7 +854,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
 
     if (sa_ptr->ak_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_AUTHENTICATION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_AUTHENTICATION_KEY_REFERENCE_IN_SA;
         return status;
     }
 
@@ -902,6 +909,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     if (status != CRYPTO_LIB_SUCCESS)
     {
         free(chunk_read);
+        free(chunk_write->response);
         free(chunk_write);
         return status;
     }
@@ -918,7 +926,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     // Find the 'integrityCheckValue' token
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -971,7 +979,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
                     metadata += comma_idx + 1;
                     if (metadata >= metadata_end)
                     {
-                        status = CRYPTOGRAHPY_KMC_ICV_NOT_FOUND_IN_JSON_RESPONSE;
+                        status = CRYPTOGRAPHY_KMC_ICV_NOT_FOUND_IN_JSON_RESPONSE;
                         free(chunk_read);
                         free(chunk_write);
                         free(metadata);
@@ -1015,9 +1023,11 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
                 free(chunk_read);
+                free(chunk_write->response);
                 free(chunk_write);
                 free(icv_base64);
                 return status;
@@ -1029,7 +1039,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     }
     if (icvtext_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_ICV_NOT_FOUND_IN_JSON_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_ICV_NOT_FOUND_IN_JSON_RESPONSE;
         free(chunk_read);
         free(chunk_write);
         free(icv_base64);
@@ -1048,7 +1058,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
         free(chunk_write);
         free(icv_decoded);
         free(icv_base64);
-        return CRYPTOGRAHPY_KMC_BASE64URL_DECRYPT_ERROR;
+        return CRYPTOGRAPHY_KMC_BASE64URL_DECRYPT_ERROR;
     }
     free(icv_base64);
 #ifdef DEBUG
@@ -1123,7 +1133,7 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
 
     if (sa_ptr->ak_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_AUTHENTICATION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_AUTHENTICATION_KEY_REFERENCE_IN_SA;
         free(mac_base64);
         return status;
     }
@@ -1205,7 +1215,7 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
 
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -1238,8 +1248,9 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Generic Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
                 free(auth_uri);
                 free(http_code_str);
                 free(chunk_read);
@@ -1268,7 +1279,7 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
 #endif
             if (strcmp(result_str, "true") != 0) // KMC crypto service returns true string if ICV check succeeds.
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_MAC_VALIDATION_ERROR;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_MAC_VALIDATION_ERROR;
                 fprintf(stderr, "KMC Crypto MAC Validation Failure Response:\n%s\n", chunk_write->response);
                 free(auth_uri);
                 free(result_str);
@@ -1283,7 +1294,7 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
     }
     if (http_status_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
         fprintf(stderr, "KMC Crypto Generic Failure Response:\n%s\n", chunk_write->response);
         return status;
     }
@@ -1337,7 +1348,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
 
     if (sa_ptr->ek_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
         free(iv_base64);
         return status;
     }
@@ -1476,7 +1487,10 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
         if (encrypt_uri != NULL)
             free(encrypt_uri);
         if (chunk_write != NULL)
+        {
+            free(chunk_write->response);
             free(chunk_write);
+        }
         if (chunk_read != NULL)
             free(chunk_read);
         if (encrypt_payload != NULL && aad_bool == CRYPTO_TRUE) // only needs freed if it has aad
@@ -1497,7 +1511,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
     // Find the 'base64ciphertext' token
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -1547,7 +1561,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                         {
                             free(chunk_write);
                             free(ciphertext_IV_base64);
-                            return CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+                            return CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
                         }
                         char  *ciphertext_token_base64 = malloc(strlen(token));
                         size_t cipher_text_token_len   = strlen(token);
@@ -1572,7 +1586,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                             free(iv_decoded);
                             free(ciphertext_token_base64);
                             free(ciphertext_IV_base64);
-                            return CRYPTOGRAHPY_KMC_BASE64URL_DECRYPT_ERROR;
+                            return CRYPTOGRAPHY_KMC_BASE64URL_DECRYPT_ERROR;
                         }
 
 #ifdef DEBUG
@@ -1637,14 +1651,18 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
                 if (iv_base64 != NULL)
                     free(iv_base64);
                 if (encrypt_uri != NULL)
                     free(encrypt_uri);
                 if (chunk_write != NULL)
+                {
+                    free(chunk_write->response);
                     free(chunk_write);
+                }
                 if (chunk_read != NULL)
                     free(chunk_read);
                 if (encrypt_payload != NULL && aad_bool == CRYPTO_TRUE) // only needs freed if it has aad)
@@ -1663,7 +1681,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
     }
     if (ciphertext_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
         if (encrypt_uri != NULL)
             free(encrypt_uri);
         if (iv_base64 != NULL)
@@ -1694,7 +1712,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
     {
         free(chunk_write);
         free(ciphertext_base64);
-        return CRYPTOGRAHPY_KMC_BASE64_DECRYPT_ERROR;
+        return CRYPTOGRAPHY_KMC_BASE64_DECRYPT_ERROR;
     }
 #ifdef DEBUG
     printf("Mac size: %d\n", mac_size);
@@ -1823,7 +1841,7 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
 
     if (sa_ptr->ek_ref[0] == '\0')
     {
-        status = CRYPTOGRAHPY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
+        status = CRYPTOGRAPHY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
         return status;
     }
 
@@ -1940,9 +1958,13 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     status = curl_perform_with_cam_retries(curl, chunk_write, chunk_read);
     if (status != CRYPTO_LIB_SUCCESS)
     {
-        // free(decrypt_payload);
+        if (aad_bool == CRYPTO_TRUE)
+            free(decrypt_payload);
         free(decrypt_uri);
         free(iv_base64);
+        free(chunk_read);
+        free(chunk_write->response);
+        free(chunk_write);
         return status;
     }
 
@@ -1958,7 +1980,7 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     // Find the 'base64ciphertext' token
     if (parse_result < 0)
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_JSON_PARSE_ERROR;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
         printf("Failed to parse JSON: %d\n", parse_result);
 #endif
@@ -2009,12 +2031,16 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
 #endif
             if (http_code != 200)
             {
-                status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 fprintf(stderr, "KMC Crypto Failure Response:\n%s\n", chunk_write->response);
+                status = parse_kmc_error_response(chunk_write->response, t, parse_result);
                 free(chunk_read);
+                free(chunk_write->response);
                 free(chunk_write);
                 free(http_code_str);
                 free(cleartext_base64);
+                if (aad_bool == CRYPTO_TRUE)
+                    free(decrypt_payload);
                 free(decrypt_uri);
                 free(iv_base64);
                 return status;
@@ -2026,7 +2052,7 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     }
     if (ciphertext_found == CRYPTO_FALSE)
     {
-        status = CRYPTOGRAHPY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_CIPHER_TEXT_NOT_FOUND_IN_JSON_RESPONSE;
         free(chunk_read);
         free(chunk_write);
         free(cleartext_base64);
@@ -2046,7 +2072,7 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     {
         free(chunk_write);
         free(cleartext_base64);
-        return CRYPTOGRAHPY_KMC_BASE64_DECRYPT_ERROR;
+        return CRYPTOGRAPHY_KMC_BASE64_DECRYPT_ERROR;
     }
 #ifdef DEBUG
     printf("Decoded Cipher Text Length: %ld\n", cleartext_decoded_len);
@@ -2399,6 +2425,70 @@ static int jsoneq(const char *json, jsmntok_t *tok, const char *s)
     return -1;
 }
 
+static int32_t parse_kmc_error_response(const char *json, jsmntok_t *tokens, int token_count)
+{
+    static const struct
+    {
+        const char  *name;
+        int32_t value;
+    } root_cause_map[] = {
+        {"AUTH_TAG_MISMATCH", CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH},
+        {"BAD_PADDING", CRYPTOGRAPHY_KMC_BAD_PADDING},
+        {"ILLEGAL_BLOCK_SIZE", CRYPTOGRAPHY_KMC_ILLEGAL_BLOCK_SIZE},
+        {"INVALID_KEY", CRYPTOGRAPHY_KMC_INVALID_KEY},
+        {"INVALID_ALGORITHM_PARAMETER", CRYPTOGRAPHY_KMC_INVALID_ALGORITHM_PARAMETER},
+        {"UNSUPPORTED_ALGORITHM", CRYPTOGRAPHY_KMC_UNSUPPORTED_ALGORITHM},
+        {"NO_KEY_SOURCE", CRYPTOGRAPHY_KMC_NO_KEY_SOURCE},
+        {"KEY_ERROR", CRYPTOGRAPHY_KMC_KEY_ERROR},
+        {"KMS_UNREACHABLE", CRYPTOGRAPHY_KMC_KMS_UNREACHABLE},
+        {"METADATA_INVALID", CRYPTOGRAPHY_KMC_METADATA_INVALID},
+        {"INVALID_INPUT", CRYPTOGRAPHY_KMC_INVALID_INPUT},
+        {"INVALID_PARAMETER", CRYPTOGRAPHY_KMC_INVALID_PARAMETER},
+        {"CONFIG_ERROR", CRYPTOGRAPHY_KMC_CONFIG_ERROR},
+        {"ALGORITHM_ERROR", CRYPTOGRAPHY_KMC_ALGORITHM_ERROR},
+        {"UNKNOWN", CRYPTOGRAPHY_KMC_UNKNOWN},
+    };
+    jsmntok_t *error_code = NULL;
+    jsmntok_t *root_cause = NULL;
+    int32_t    status     = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+
+    for (int token_idx = 1; token_idx + 1 < token_count; token_idx++)
+    {
+        if (jsoneq(json, &tokens[token_idx], "errorCode") == 0)
+        {
+            error_code = &tokens[token_idx + 1];
+            token_idx++;
+        }
+        else if (jsoneq(json, &tokens[token_idx], "rootCause") == 0)
+        {
+            root_cause = &tokens[token_idx + 1];
+            token_idx++;
+        }
+    }
+
+    if (error_code != NULL)
+    {
+        fprintf(stderr, "KMC Crypto Error Code: %.*s\n", error_code->end - error_code->start,
+                json + error_code->start);
+    }
+    if (root_cause != NULL)
+    {
+        fprintf(stderr, "KMC Crypto Root Cause: %.*s\n", root_cause->end - root_cause->start,
+                json + root_cause->start);
+        status = CRYPTOGRAPHY_KMC_UNKNOWN;
+        for (size_t map_idx = 0; map_idx < sizeof(root_cause_map) / sizeof(root_cause_map[0]); map_idx++)
+        {
+            if (jsoneq(json, root_cause, root_cause_map[map_idx].name) == 0)
+            {
+                status = root_cause_map[map_idx].value;
+                break;
+            }
+        }
+    }
+
+    return status;
+}
+
 int32_t curl_response_error_check(CURL *curl_handle, char *response)
 {
     int32_t response_status = CRYPTO_LIB_SUCCESS;
@@ -2429,7 +2519,7 @@ int32_t curl_response_error_check(CURL *curl_handle, char *response)
             }
             else // CAM not enabled, but cam is configured and 302 received -- likely misconfiguration!
             {
-                response_status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                response_status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
                 return response_status;
             }
         }
@@ -2439,19 +2529,27 @@ int32_t curl_response_error_check(CURL *curl_handle, char *response)
     printf("\ncURL Response Body:\n\t %s\n", response);
 #endif
 
-    if (response_code != 200) // unhandled error case
-    {
-        response_status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
-        free(response);
-        return response_status;
-    }
-
     if (response == NULL) // No response, possibly because service is CAM secured.
     {
-        response_status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_EMPTY_RESPONSE;
+        response_status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_EMPTY_RESPONSE;
         fprintf(stderr, "curl_easy_perform() unexpected empty response: \n%s\n",
                 "Empty Crypto Service response can be caused by CAM security, is CAM configured?");
         return response_status;
+    }
+
+    if (response_code != 200)
+    {
+        jsmn_parser parser;
+        jsmntok_t   tokens[64];
+        jsmn_init(&parser);
+        int token_count = jsmn_parse(&parser, response, strlen(response), tokens, 64);
+
+        if (token_count > 0)
+        {
+            return parse_kmc_error_response(response, tokens, token_count);
+        }
+
+        return CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
     }
 
     return response_status;
@@ -2471,7 +2569,7 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
 
         if (res != CURLE_OK) // This is not a response w/return code, this is something breaking!
         {
-            status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+            status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
             fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
             break; // Go to Post retry loop cleanup and return status.
         }
@@ -2482,16 +2580,14 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
         {
             break;
         }
-        else
-        {
-            // Zero out chunk_write/chunk_read for next cURL perform call
-            memset(chunk_write, 0, MEMORY_WRITE_SIZE);
-            memset(chunk_read, 0, MEMORY_READ_SIZE);
-        }
 
         if (status == CAM_AUTHENTICATION_REQUIRED) // CAM_AUTHENTICATION_REQUIRED code indicates CAM config setup for
                                                    // authentication
         {
+            // Release the previous response and reset the callbacks before retrying the request.
+            free(chunk_write->response);
+            memset(chunk_write, 0, MEMORY_WRITE_SIZE);
+            memset(chunk_read, 0, MEMORY_READ_SIZE);
 #ifdef DEBUG
             printf("Attempting to authenticate and retrieve CAM SSO Token.\n");
 #endif
@@ -2524,7 +2620,7 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
     if (status == CRYPTO_LIB_SUCCESS &&
         chunk_write->response == NULL) // no error case detected, but invalid NULL response!
     {
-        status = CRYPTOGRAHPY_KMC_CRYPTO_SERVICE_EMPTY_RESPONSE;
+        status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_EMPTY_RESPONSE;
     }
     return status;
 }

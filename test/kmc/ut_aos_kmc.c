@@ -1112,6 +1112,97 @@ UTEST(AOS_APPLY_KMC, AES_GCM_TRUNC_IV_AEAD)
     Crypto_Shutdown();
 }
 
+UTEST(AOS_PROCESS_KMC, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    reload_db();
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO, IV_INTERNAL);
+    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_FALSE, AOS_IGNORE_ANTI_REPLAY_FALSE, AOS_CHECK_FECF_FALSE, 0x3F,
+                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    AOSGvcidManagedParameters_t managed_parameters = {.tfvn           = 1,
+                                                       .scid           = 44,
+                                                       .vcid           = 7,
+                                                       .has_fecf       = AOS_HAS_FECF,
+                                                       .aos_has_fhec   = AOS_NO_FHEC,
+                                                       .aos_has_iz     = AOS_NO_IZ,
+                                                       .has_ocf        = AOS_NO_OCF,
+                                                       .max_frame_size = 100,
+                                                       .set_flag       = 1};
+    Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    char *encrypted_frame_hex =
+        "4B07000000000029A84383A6D3C015353C1316F40000000299CAECFD8E944E3253C4529F11F6320B5E98018D4850C70E8F4AC287CED625"
+        "BE5F35F4909CCE7760FEDADAD44175E6DDDD4763E5AA511EAEAC7D849D2B1E61B96B9D1CE45B1AADDDD5260000";
+    char *encrypted_frame     = NULL;
+    int   encrypted_frame_len = 0;
+    hex_conversion(encrypted_frame_hex, &encrypted_frame, &encrypted_frame_len);
+
+    // Corrupt the final authentication-tag byte while preserving the two-byte FECF.
+    encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
+
+    AOS_t   *aos_frame           = calloc(1, sizeof(AOS_t));
+    uint16_t processed_frame_len = 0;
+    status = Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame,
+                                        &processed_frame_len);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH, status);
+
+    free(encrypted_frame);
+    free(aos_frame);
+    Crypto_Shutdown();
+}
+
+UTEST(AOS_PROCESS_KMC, KMC_BAD_PADDING_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    reload_db();
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO, IV_INTERNAL);
+    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_TRUE, AOS_IGNORE_ANTI_REPLAY_FALSE, AOS_CHECK_FECF_FALSE, 0x3F,
+                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    AOSGvcidManagedParameters_t managed_parameters = {1,         0x0003, 58,  AOS_HAS_FECF, AOS_NO_FHEC,
+                                                       AOS_NO_IZ, 0,      171, AOS_NO_OCF,   1};
+    Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    char *encrypted_frame_hex =
+        "40FA0000000000160000000000000000000000000000000102D91FA7BDF705F3934719CE98CC3540D97025167DB429E"
+        "1E8A721D1BE7EF5A25D7D23D2F76740F4D3CC0C19FB33E9CFBA17357BB9F513A1B2CF16053FEEA65848B427A74B9E5C"
+        "EBB3C5416DD17CC9F1D342712AC95321893661903B1A59B8A2A9AF6D497547E940E5FB90AC2E8E4D8AFD8CA0C399233"
+        "7CEB688A0A833B33EFDAFE695CFEADFD5967E3692E406C6DDD0415674";
+    char *encrypted_frame     = NULL;
+    int   encrypted_frame_len = 0;
+    hex_conversion(encrypted_frame_hex, &encrypted_frame, &encrypted_frame_len);
+
+    // Corrupt the last CBC ciphertext byte while preserving the two-byte FECF.
+    encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
+
+    AOS_t   *aos_frame           = calloc(1, sizeof(AOS_t));
+    uint16_t processed_frame_len = 0;
+    status = Crypto_AOS_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, aos_frame,
+                                        &processed_frame_len);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_BAD_PADDING, status);
+
+    free(encrypted_frame);
+    free(aos_frame);
+    Crypto_Shutdown();
+}
+
 UTEST(AOS_PROCESS_KMC, AES_GCM_TRUNC_IV_AEAD)
 {
     remove("sa_save_file.bin");
