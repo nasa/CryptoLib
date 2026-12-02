@@ -1380,6 +1380,13 @@ int32_t Crypto_TM_Process_Setup(uint16_t len_ingest, uint16_t *byte_idx, uint8_t
             // Secondary header is present
             *byte_idx = 6;
 
+            if (len_ingest <= *byte_idx)
+            {
+                status = CRYPTO_LIB_ERR_TM_SECONDARY_HDR_SIZE;
+                mc_if->mc_log(status);
+                return status;
+            }
+
             // Determine Secondary Header Version Number, should always be 0b00
             uint8_t shvn = (p_ingest[*byte_idx] & 0xC0) >> 6;
 #ifdef TM_DEBUG
@@ -1818,6 +1825,9 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
                              uint8_t *aad, TM_t *pp_processed_frame, uint16_t *p_decrypted_length)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
+    // byte_idx points to the PDU; retain the SPI offset for the final struct copy.
+    uint16_t security_header_idx =
+        byte_idx - (SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len);
     if (sa_service_type != SA_PLAINTEXT && ecs_is_aead_algorithm == CRYPTO_TRUE)
     {
         status = Crypto_TM_Do_Decrypt_AEAD(sa_service_type, p_ingest, p_new_dec_frame, byte_idx, pdu_len, ekp, akp,
@@ -1876,7 +1886,7 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
     uint8_t  fecf_len = (tm_current_managed_parameters_struct.has_fecf == TM_HAS_FECF) ? FECF_SIZE : 0;
 
     // Copy data into struct
-    byte_idx = 0;
+    byte_idx = security_header_idx;
 
     // Primary Header
     pp_processed_frame->tm_header.tfvn = (p_new_dec_frame[0] & 0xC0) >> 6;
@@ -1891,8 +1901,6 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
     pp_processed_frame->tm_header.pof  = (p_new_dec_frame[4] & 0x20) >> 5;
     pp_processed_frame->tm_header.slid = ((p_new_dec_frame[4] & 0x18) >> 3);
     pp_processed_frame->tm_header.fhp  = (((uint16_t)p_new_dec_frame[4] & 0x07) << 8) | p_new_dec_frame[5];
-    byte_idx += 6;
-
     // Security Header
     pp_processed_frame->tm_sec_header.spi = (((uint16_t)p_ingest[byte_idx]) << 8) | ((uint16_t)p_ingest[byte_idx + 1]);
     byte_idx += 2;

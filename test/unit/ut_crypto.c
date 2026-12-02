@@ -115,6 +115,7 @@ UTEST(CRYPTO_C, PDU_SWITCH)
     status = Crypto_Init();
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
+    memset(&sdls_frame, 0, sizeof(sdls_frame));
     sdls_frame.tlv_pdu.hdr.type = PDU_TYPE_COMMAND;
     sdls_frame.tlv_pdu.hdr.uf   = PDU_USER_FLAG_FALSE;
     printf("SG_KEY_MGMT\n");
@@ -122,7 +123,7 @@ UTEST(CRYPTO_C, PDU_SWITCH)
     // sdls_frame.tlv_pdu.hdr.pid = PID_OTAR;
     uint8_t *ingest = NULL;
 
-    TC_t tc_frame;
+    TC_t tc_frame = {0};
     // status = Crypto_PDU(ingest, &tc_frame);
     // ASSERT_EQ(status, CRYPTO_LIB_SUCCESS);
 
@@ -151,6 +152,9 @@ UTEST(CRYPTO_C, PDU_SWITCH)
     ASSERT_EQ(status, CRYPTO_LIB_SUCCESS);
 
     printf("SG_SA_MGMT\n");
+    sdls_frame.tlv_pdu.data[0] = 0;
+    sdls_frame.tlv_pdu.data[1] = 0;
+    tc_frame.tc_sec_header.spi = 0;
     sdls_frame.tlv_pdu.hdr.sg  = SG_SA_MGMT;
     sdls_frame.tlv_pdu.hdr.pid = PID_CREATE_SA;
     status                     = Crypto_PDU(ingest, &tc_frame);

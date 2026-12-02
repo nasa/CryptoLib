@@ -488,7 +488,8 @@ UTEST(TM_PROCESS_SECURITY, SECONDARY_HDR_PRESENT_PLAINTEXT)
 
     // Now, byte by byte verify the static frame in memory is equivalent to what we started with
     uint16_t sh_len = Crypto_Get_Security_Header_Length(sa_ptr);
-    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + sh_len;
+    uint16_t secondary_hdr_len = ((uint8_t)truth_tm_b[TM_FRAME_PRIMARYHEADER_SIZE] & 0x3F) + 1;
+    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
     for (int i = 0; i < tm_frame->tm_pdu_len; i++)
     {
         // printf("Checking %02x against %02X\n", tm_frame->tm_pdu[i], (uint8_t)*(truth_tm_b + offset + i));
@@ -661,7 +662,8 @@ UTEST(TM_PROCESS_SECURITY, SECONDARY_HDR_PRESENT_MAC)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
     // Now, byte by byte verify the static frame in memory is equivalent to what we started with
     uint16_t sh_len = Crypto_Get_Security_Header_Length(sa_ptr);
-    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + sh_len;
+    uint16_t secondary_hdr_len = ((uint8_t)truth_tm_b[TM_FRAME_PRIMARYHEADER_SIZE] & 0x3F) + 1;
+    uint16_t offset = TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len + sh_len;
     for (int i = 0; i < tm_frame->tm_pdu_len; i++)
     {
         // printf("Checking %02x against %02X\n", ptr_processed_frame[i], (uint8_t)*(truth_tm_b + i));
@@ -2407,6 +2409,54 @@ UTEST(TM_PROCESS, TM_PROCESS_HEAP_UNDERFLOW_TEST)
 ** Test that a Secondary Header that violates spec, or doesn't leave room for a single byte
 ** of data, won't pass.
 */
+UTEST(TM_PROCESS, TM_PROCESS_Secondary_Hdr_Missing_First_Byte)
+{
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_FALSE, TM_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    TMGvcidManagedParameters_t managed_parameters = {0, 0x002c, 0, TM_HAS_FECF, 8, TM_NO_OCF, 1};
+    Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
+
+    uint8_t short_frame[6] = {0x02, 0xC0, 0, 0, 0x80, 0};
+    uint8_t truncated_secondary_header[7] = {0x02, 0xC0, 0, 0, 0x80, 0, 0};
+    TM_t processed_frame = {0};
+    uint16_t processed_length = 0;
+
+    ASSERT_EQ(CRYPTO_LIB_ERR_TM_SECONDARY_HDR_SIZE,
+              Crypto_TM_ProcessSecurity(short_frame, sizeof(short_frame), &processed_frame, &processed_length));
+    ASSERT_EQ(CRYPTO_LIB_ERR_TM_SECONDARY_HDR_SIZE,
+              Crypto_TM_ProcessSecurity(truncated_secondary_header, sizeof(truncated_secondary_header),
+                                        &processed_frame, &processed_length));
+    Crypto_Shutdown();
+}
+
+UTEST(TM_PROCESS, TM_PROCESS_Secondary_Hdr_Payload_Offset)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_TRUE, TM_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    TMGvcidManagedParameters_t managed_parameters = {0, 0x0003, 0, TM_NO_FECF, 26, TM_NO_OCF, 1};
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
+
+    uint8_t frame[] = {0x00, 0x30, 0x00, 0x00, 0x80, 0x00, 0x01, 0xAA, 0x00, 0x01,
+                       0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+                       0x11, 0x11, 0xDE, 0xAD, 0xBE, 0xEF};
+    TM_t processed_frame = {0};
+    uint16_t processed_length = 0;
+
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
+              Crypto_TM_ProcessSecurity(frame, sizeof(frame), &processed_frame, &processed_length));
+    ASSERT_EQ(1, processed_frame.tm_sec_header.spi);
+    ASSERT_EQ(4, processed_frame.tm_pdu_len);
+    ASSERT_EQ(0, memcmp(processed_frame.tm_pdu, frame + 22, 4));
+    Crypto_Shutdown();
+}
+
 UTEST(TM_PROCESS, TM_PROCESS_Secondary_Hdr_OVERFLOW_TEST)
 {
     // Local Variables
