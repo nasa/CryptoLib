@@ -41,13 +41,13 @@ void reload_db(void)
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/sadb_mariadb_sql/empty_sadb_aos.sql");
+           "../src/sa/sadb_mariadb_sql/empty_sadb_aos.sql");
     printf("first call done\n");
     system("mysql --host=localhost -u cryptosvc --skip-ssl-verify-server-cert "
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt  "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/test_sadb_mariadb_sql/create_sadb_ivv_aos_unit_tests.sql");
+           "../src/sa/test_sadb_mariadb_sql/create_sadb_ivv_aos_unit_tests.sql");
 }
 
 /**
