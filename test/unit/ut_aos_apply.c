@@ -2143,7 +2143,7 @@ UTEST(AOS_APPLY, AES_CBC_CMAC_TEST)
     Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_TRUE, AOS_IGNORE_ANTI_REPLAY_FALSE, AOS_CHECK_FECF_FALSE, 0x3F,
                       SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
     AOSGvcidManagedParameters_t AOS_UT_Managed_Parameters = {1,         0x0003, 0,    AOS_NO_FECF, AOS_NO_FHEC,
-                                                             AOS_NO_IZ, 0,      1772, AOS_NO_OCF,   1};
+                                                             AOS_NO_IZ, 0,      1772, AOS_NO_OCF,  1};
     Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(AOS_UT_Managed_Parameters);
     status = Crypto_Init();
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
@@ -2184,12 +2184,12 @@ UTEST(AOS_APPLY, AES_CBC_CMAC_TEST)
         "41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141"
         "41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141"
         "4141414141414141414141";
-    
-    int   framed_aos_len = 0;
-    uint16_t padding   = 5; 
-    uint16_t dest_len  = (strlen(framed_aos_h) / 2) + padding;
-    char    *framed_aos_b = (char *)malloc(dest_len * sizeof(char));
-    framed_aos_len  = convert_hexstring_to_byte_array(framed_aos_h, framed_aos_b);
+
+    int      framed_aos_len = 0;
+    uint16_t padding        = 5;
+    uint16_t dest_len       = (strlen(framed_aos_h) / 2) + padding;
+    char    *framed_aos_b   = (char *)malloc(dest_len * sizeof(char));
+    framed_aos_len          = convert_hexstring_to_byte_array(framed_aos_h, framed_aos_b);
 
     sa_if->sa_get_from_spi(1, &sa_ptr);
     sa_ptr->sa_state = SA_KEYED;

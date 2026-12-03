@@ -3014,12 +3014,12 @@ UTEST(TM_APPLY_SECURITY, AES_CBC_CMAC_TEST)
         "41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141"
         "41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141"
         "4141414141414141414141";
-    
-    int   framed_tm_len = 0;
-    uint16_t padding   = 1; 
-    uint16_t dest_len  = (strlen(framed_tm_h) / 2) + padding;
-    char    *framed_tm_b = (char *)malloc(dest_len * sizeof(char));
-    framed_tm_len  = convert_hexstring_to_byte_array(framed_tm_h, framed_tm_b);
+
+    int      framed_tm_len = 0;
+    uint16_t padding       = 1;
+    uint16_t dest_len      = (strlen(framed_tm_h) / 2) + padding;
+    char    *framed_tm_b   = (char *)malloc(dest_len * sizeof(char));
+    framed_tm_len          = convert_hexstring_to_byte_array(framed_tm_h, framed_tm_b);
 
     sa_if->sa_get_from_spi(1, &sa_ptr);
     sa_ptr->sa_state = SA_KEYED;

@@ -175,8 +175,7 @@ void base64Encode(const void *input, size_t inputLen, char_t *output, size_t *ou
  * @return Error code
  **/
 
-int32_t base64Decode(const char_t *input, size_t inputLen, void *output, size_t decoded_buffer_size,
-                     size_t *outputLen)
+int32_t base64Decode(const char_t *input, size_t inputLen, void *output, size_t decoded_buffer_size, size_t *outputLen)
 {
     int32_t  error;
     uint32_t value;

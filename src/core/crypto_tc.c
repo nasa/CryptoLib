@@ -36,7 +36,6 @@ static int32_t crypto_tc_validate_sa(SecurityAssociation_t *sa);
 // Forward declarations for new functions
 static int32_t Crypto_TC_Validate_Auth_Mask(const uint8_t *abm_buffer, uint16_t abm_len, uint16_t frame_len);
 
-
 /**
  * @brief Function: Crypto_TC_Get_SA_Service_Type
  * Determines the SA service type
@@ -2030,13 +2029,12 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     {
         Crypto_TC_Set_Segment_Header(tc_sdls_processed_frame, ingest, &byte_idx);
     }
-    else 
+    else
     {
         status = CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT;
         mc_if->mc_log(status);
         return status;
     }
-    
 
     if (*len_ingest >= byte_idx + SPI_LEN)
     {
@@ -2106,7 +2104,8 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
 
     Crypto_TC_Calc_Lengths(&fecf_len, &segment_hdr_len);
 
-    if (*len_ingest < TC_FRAME_HEADER_SIZE + segment_hdr_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len + fecf_len)
+    if (*len_ingest < TC_FRAME_HEADER_SIZE + segment_hdr_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len +
+                          sa_ptr->shplf_len + sa_ptr->stmacf_len + fecf_len)
     {
         status = CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT;
         mc_if->mc_log(status);

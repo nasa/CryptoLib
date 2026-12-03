@@ -1064,6 +1064,92 @@ UTEST(TM_APPLY_KMC, GCM_TRUNC_IV_AEAD)
     free(truth_tm_b);
 }
 
+UTEST(TM_PROCESS_KMC, KMC_AUTH_TAG_MISMATCH_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    reload_db();
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO, IV_INTERNAL);
+    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_FALSE, TM_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    TMGvcidManagedParameters_t managed_parameters = {.tfvn           = 0,
+                                                     .vcid           = 3,
+                                                     .scid           = 47,
+                                                     .has_fecf       = TM_HAS_FECF,
+                                                     .max_frame_size = 100,
+                                                     .has_ocf        = TM_NO_OCF,
+                                                     .set_flag       = 1};
+    Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    char *encrypted_frame_hex =
+        "02F600000000002948440E84099C0C70C7C7F72A00000002AC068EA49B71FBFA8A8C1219213A7EF3A8771D68A64CCF441E3557BAF5A7C8"
+        "4C03C0E5EC8F1A9487985D8CDDDA3A3998EC75D4CD3E232B32F31603B3155EBF3190AE24A35DC9BEF912B08BCF";
+    char *encrypted_frame     = NULL;
+    int   encrypted_frame_len = 0;
+    hex_conversion(encrypted_frame_hex, &encrypted_frame, &encrypted_frame_len);
+
+    // Corrupt the final authentication-tag byte while preserving the two-byte FECF.
+    encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
+
+    TM_t    *tm_frame            = calloc(1, TM_SIZE);
+    uint16_t processed_frame_len = 0;
+    status = Crypto_TM_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, tm_frame, &processed_frame_len);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_AUTH_TAG_MISMATCH, status);
+
+    free(encrypted_frame);
+    free(tm_frame);
+    Crypto_Shutdown();
+}
+
+UTEST(TM_PROCESS_KMC, KMC_BAD_PADDING_ROOT_CAUSE)
+{
+    remove("sa_save_file.bin");
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    reload_db();
+
+    Crypto_Config_CryptoLib(KEY_TYPE_KMC, MC_TYPE_DISABLED, SA_TYPE_MARIADB, CRYPTOGRAPHY_TYPE_KMCCRYPTO, IV_INTERNAL);
+    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_FALSE, TM_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    Crypto_Config_MariaDB(KMC_HOSTNAME, "sadb", 3306, CRYPTO_TRUE, CRYPTO_TRUE, CA_PATH, NULL, CLIENT_CERTIFICATE,
+                          CLIENT_CERTIFICATE_KEY, NULL, "client", NULL);
+    Crypto_Config_Kmc_Crypto_Service("https", KMC_HOSTNAME, 8443, "crypto-service", CA_PATH, NULL, CRYPTO_FALSE,
+                                     CLIENT_CERTIFICATE, "PEM", CLIENT_CERTIFICATE_KEY, NULL, NULL);
+
+    TMGvcidManagedParameters_t managed_parameters = {0, 47, 2, TM_HAS_FECF, 172, TM_NO_OCF, 1};
+    Crypto_Config_Add_TM_Gvcid_Managed_Parameters(managed_parameters);
+    status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    char *encrypted_frame_hex = "02F4000000000062000000000000000000000000000000010003030711BB6834E7E60A3CCDACAB"
+                                "8A5552ED3C74ED5F6662B407DB966DDBE56366772C451D5AF931DA645F5789C36958E6BC9366B6"
+                                "1280E33F760744E71683208E16209DE750E7DC4E0C34885CF4F8F37895E50F4AC3D81527556E1A"
+                                "885B22802520C8A1EA2EB5B6D63DC41B466DE0D6D8937E88FA5CACC699914CE89999083BCC735D"
+                                "8016D4FF2D182DEDE03D10CC1F6C70EC";
+    char *encrypted_frame     = NULL;
+    int   encrypted_frame_len = 0;
+    hex_conversion(encrypted_frame_hex, &encrypted_frame, &encrypted_frame_len);
+
+    // Corrupt the last CBC ciphertext byte while preserving the two-byte FECF.
+    encrypted_frame[encrypted_frame_len - 3] ^= 0x01;
+
+    TM_t    *tm_frame            = calloc(1, TM_SIZE);
+    uint16_t processed_frame_len = 0;
+    status = Crypto_TM_ProcessSecurity((uint8_t *)encrypted_frame, encrypted_frame_len, tm_frame, &processed_frame_len);
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_BAD_PADDING, status);
+
+    free(encrypted_frame);
+    free(tm_frame);
+    Crypto_Shutdown();
+}
+
 UTEST(TM_PROCESS_KMC, DEC_GCM_TRUNC_IV_AEAD)
 {
     remove("sa_save_file.bin");
