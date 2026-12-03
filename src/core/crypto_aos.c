@@ -87,23 +87,23 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 
 int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
 {
-    int32_t                status  = CRYPTO_LIB_SUCCESS;
-    int                    mac_loc = 0;
-    uint8_t                aad[1786];
-    uint16_t               aad_len = 0;
-    int                    i       = 0;
-    uint16_t               data_loc;
-    uint16_t               idx             = 0;
-    uint8_t                sa_service_type = -1;
-    uint16_t               pdu_len         = -1;
-    uint32_t               pkcs_padding    = 0;
-    uint16_t               new_fecf        = 0x0000;
-    uint8_t                ecs_is_aead_algorithm;
+    int32_t                       status  = CRYPTO_LIB_SUCCESS;
+    int                           mac_loc = 0;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len = 0;
+    int                           i       = 0;
+    uint16_t                      data_loc;
+    uint16_t                      idx             = 0;
+    uint8_t                       sa_service_type = -1;
+    uint16_t                      pdu_len         = -1;
+    uint32_t                      pkcs_padding    = 0;
+    uint16_t                      new_fecf        = 0x0000;
+    uint8_t                       ecs_is_aead_algorithm;
     SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
-    uint8_t                tfvn        = 0;
-    uint16_t               scid        = 0;
-    uint16_t               vcid        = 0;
-    uint16_t               cbc_padding = 0;
+    uint8_t                       tfvn                    = 0;
+    uint16_t                      scid                    = 0;
+    uint16_t                      vcid                    = 0;
+    uint16_t                      cbc_padding             = 0;
 
     // Prevent set but unused error
     cbc_padding = cbc_padding;
@@ -1039,20 +1039,20 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                                    uint16_t *p_decrypted_length)
 {
     // Local Variables
-    int32_t                status = CRYPTO_LIB_SUCCESS;
-    uint8_t                aad[1786];
-    uint16_t               aad_len  = 0;
-    uint16_t               byte_idx = 0;
-    uint8_t                ecs_is_aead_algorithm;
-    uint32_t               encryption_cipher = 0;
-    uint8_t                iv_loc            = 0;
-    int                    mac_loc           = 0;
-    uint16_t               pdu_len           = 1;
-    uint8_t               *p_new_dec_frame   = NULL;
+    int32_t                       status = CRYPTO_LIB_SUCCESS;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len  = 0;
+    uint16_t                      byte_idx = 0;
+    uint8_t                       ecs_is_aead_algorithm;
+    uint32_t                      encryption_cipher       = 0;
+    uint8_t                       iv_loc                  = 0;
+    int                           mac_loc                 = 0;
+    uint16_t                      pdu_len                 = 1;
+    uint8_t                      *p_new_dec_frame         = NULL;
     SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
-    uint8_t                sa_service_type   = -1;
-    uint16_t               spi               = -1;
-    uint8_t                aos_hdr_len       = 6;
+    uint8_t                       sa_service_type         = -1;
+    uint16_t                      spi                     = -1;
+    uint8_t                       aos_hdr_len             = 6;
 
     if (len_ingest < AOS_BASE_PRIMARYHEADER_SIZE)
     {

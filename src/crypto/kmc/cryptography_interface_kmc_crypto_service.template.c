@@ -456,8 +456,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                             free(ciphertext_IV_base64);
                             return CRYPTOGRAPHY_KMC_BASE64URL_DECRYPT_ERROR;
                         }
-                        if (sa_ptr == NULL || iv_decoded_len != sa_ptr->iv_len ||
-                            sa_ptr->shivf_len > iv_decoded_len)
+                        if (sa_ptr == NULL || iv_decoded_len != sa_ptr->iv_len || sa_ptr->shivf_len > iv_decoded_len)
                         {
                             memory_write_destroy(chunk_write);
                             free(iv_decoded);
@@ -1006,8 +1005,8 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
             while (CRYPTO_TRUE)
             {
                 size_t remaining = (size_t)(metadata_end - metadata);
-                colon_idx = strcspn(metadata, ":");
-                comma_idx = strcspn(metadata, ",");
+                colon_idx        = strcspn(metadata, ":");
+                comma_idx        = strcspn(metadata, ",");
                 if (colon_idx >= remaining || comma_idx > remaining)
                 {
                     status = CRYPTOGRAPHY_KMC_ICV_NOT_FOUND_IN_JSON_RESPONSE;
@@ -1016,7 +1015,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
                     free(metadata_start);
                     return status;
                 }
-                key       = malloc(colon_idx + 1);
+                key = malloc(colon_idx + 1);
                 strncpy(key, metadata, colon_idx);
                 key[colon_idx] = '\0';
 #ifdef DEBUG
@@ -1657,8 +1656,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                                 free(encrypt_payload);
                             return CRYPTOGRAPHY_KMC_BASE64URL_DECRYPT_ERROR;
                         }
-                        if (sa_ptr == NULL || iv_decoded_len != sa_ptr->iv_len ||
-                            sa_ptr->shivf_len > iv_decoded_len)
+                        if (sa_ptr == NULL || iv_decoded_len != sa_ptr->iv_len || sa_ptr->shivf_len > iv_decoded_len)
                         {
                             free(iv_base64);
                             free(encrypt_uri);

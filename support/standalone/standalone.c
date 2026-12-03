@@ -524,12 +524,12 @@ void *crypto_standalone_tc_apply(void *socks)
     udp_info_t      *tc_write_sock = &tc_socks->write;
 
     uint8_t  tc_apply_in[TC_MAX_FRAME_SIZE];
-    uint16_t tc_in_len = 0;
-    uint8_t *tc_out_ptr = NULL;
-    uint16_t tc_out_len = 0;
+    uint16_t tc_in_len                    = 0;
+    uint8_t *tc_out_ptr                   = NULL;
+    uint16_t tc_out_len                   = 0;
 
 #ifdef CRYPTO_STANDALONE_HANDLE_FRAMING
-    uint8_t tc_framed[TC_MAX_FRAME_SIZE] = {0};
+    uint8_t  tc_framed[TC_MAX_FRAME_SIZE] = {0};
 #endif
 
     int sockaddr_size = sizeof(struct sockaddr_in);
@@ -1085,11 +1085,11 @@ int main(int argc, char *argv[])
         }
 #endif
         status = pthread_create(&tm_process_thread, NULL, *crypto_standalone_tm_process, &tm_process);
-            if (status < 0)
-            {
-                perror("Failed to create tm_process_thread thread");
-                keepRunning = CRYPTO_LIB_ERROR;
-            }
+        if (status < 0)
+        {
+            perror("Failed to create tm_process_thread thread");
+            keepRunning = CRYPTO_LIB_ERROR;
+        }
     }
 
     /* Main loop */

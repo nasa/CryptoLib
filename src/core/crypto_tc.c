@@ -1045,23 +1045,23 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
                                     uint16_t *p_enc_frame_len, char *cam_cookies)
 {
     // Local Variables
-    int32_t                 status = CRYPTO_LIB_SUCCESS;
-    TC_FramePrimaryHeader_t temp_tc_header;
-    SecurityAssociation_t  *sa_ptr CRYPTO_MARIADB_SA_GUARD    = NULL;
-    uint8_t                *p_new_enc_frame                   = NULL;
-    uint8_t                 sa_service_type                   = -1;
-    uint16_t                mac_loc                           = 0;
-    uint16_t                tf_payload_len                    = 0x0000;
-    uint16_t                new_fecf                          = 0x0000;
-    uint8_t                *aad                               = NULL;
-    uint16_t                new_enc_frame_header_field_length = 0;
-    uint32_t                encryption_cipher                 = 0;
-    uint8_t                 ecs_is_aead_algorithm;
-    int                     i;
-    uint32_t                pkcs_padding     = 0;
-    crypto_key_t           *ekp              = NULL;
-    uint8_t                 map_id           = 0;
-    uint8_t                 segmentation_hdr = 0x00;
+    int32_t                       status = CRYPTO_LIB_SUCCESS;
+    TC_FramePrimaryHeader_t       temp_tc_header;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD           = NULL;
+    uint8_t                      *p_new_enc_frame                   = NULL;
+    uint8_t                       sa_service_type                   = -1;
+    uint16_t                      mac_loc                           = 0;
+    uint16_t                      tf_payload_len                    = 0x0000;
+    uint16_t                      new_fecf                          = 0x0000;
+    uint8_t                      *aad                               = NULL;
+    uint16_t                      new_enc_frame_header_field_length = 0;
+    uint32_t                      encryption_cipher                 = 0;
+    uint8_t                       ecs_is_aead_algorithm;
+    int                           i;
+    uint32_t                      pkcs_padding     = 0;
+    crypto_key_t                 *ekp              = NULL;
+    uint8_t                       map_id           = 0;
+    uint8_t                       segmentation_hdr = 0x00;
 
 #ifdef DEBUG
     printf(KYEL "\n----- Crypto_TC_ApplySecurity START -----\n" RESET);
@@ -1954,17 +1954,17 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
                                       char *cam_cookies)
 {
     // Local Variables
-    cam_cookies                            = cam_cookies;
-    int32_t                status          = CRYPTO_LIB_SUCCESS;
+    cam_cookies                                           = cam_cookies;
+    int32_t                       status                  = CRYPTO_LIB_SUCCESS;
     SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
-    uint8_t                sa_service_type = -1;
-    uint8_t               *aad             = NULL;
-    uint16_t               aad_len               = 0;
-    uint32_t               encryption_cipher;
-    uint8_t                ecs_is_aead_algorithm = -1;
-    crypto_key_t          *ekp                   = NULL;
-    crypto_key_t          *akp                   = NULL;
-    int                    byte_idx              = 0;
+    uint8_t                       sa_service_type         = -1;
+    uint8_t                      *aad                     = NULL;
+    uint16_t                      aad_len                 = 0;
+    uint32_t                      encryption_cipher;
+    uint8_t                       ecs_is_aead_algorithm = -1;
+    crypto_key_t                 *ekp                   = NULL;
+    crypto_key_t                 *akp                   = NULL;
+    int                           byte_idx              = 0;
 
     status = Crypto_TC_Process_Sanity_Check(len_ingest);
     if (status != CRYPTO_LIB_SUCCESS)

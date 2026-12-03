@@ -182,7 +182,7 @@ UTEST(TC_PROCESS, EXERCISE_IV_AUTHENTICATED_ENCRYPTION)
     int32_t status = Crypto_Init_TC_Unit_Test();
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
-    SaInterface           sa_if = get_sa_interface_inmemory();
+    SaInterface            sa_if = get_sa_interface_inmemory();
     SecurityAssociation_t *sa_ptr;
 
     // Select the AES-GCM authenticated-encryption SA for VCID 0.
@@ -216,7 +216,7 @@ UTEST(TC_PROCESS, EXERCISE_IV_AUTHENTICATED_ENCRYPTION)
 
     uint8_t *secured_frame     = NULL;
     uint16_t secured_frame_len = 0;
-    status = Crypto_TC_ApplySecurity(raw_frame, raw_frame_len, &secured_frame, &secured_frame_len);
+    status                     = Crypto_TC_ApplySecurity(raw_frame, raw_frame_len, &secured_frame, &secured_frame_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     const size_t iv_offset = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN;

@@ -129,8 +129,8 @@ extern "C"
     int32_t crypto_reset(void);
     void    crypto_standalone_spp_telem_or_idle(int32_t *status, TM_t *tm_ptr, uint16_t *spp_len,
                                                 udp_interface_t *tm_socks, int *tm_process_len);
-    int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t *out_data,
-                                       uint16_t out_capacity, uint16_t *out_length);
+    int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t out_capacity,
+                                       uint16_t *out_length);
     void   *crypto_standalone_tc_apply(void *socks);
     void    crypto_standalone_tm_frame(TM_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t *out_length,
                                        uint16_t spi);
