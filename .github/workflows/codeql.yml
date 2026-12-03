@@ -51,6 +51,7 @@ jobs:
 
     - name: Update Dependencies
       run: |
+        git config --global --add safe.directory ${GITHUB_WORKSPACE}
         bash ${GITHUB_WORKSPACE}/support/scripts/update_env.sh
 
     # Initializes the CodeQL tools for scanning.
@@ -103,6 +104,7 @@ jobs:
 
       - name: Update Dependencies
         run: |
+          git config --global --add safe.directory ${GITHUB_WORKSPACE}
           bash ${GITHUB_WORKSPACE}/support/scripts/update_env.sh
 
       # Initializes the CodeQL tools for scanning.
@@ -183,6 +185,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Add safe directory
+        run: |
+          git config --global --add safe.directory ${GITHUB_WORKSPACE}
+
       # Initializes the CodeQL tools for scanning.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -233,6 +239,7 @@ jobs:
 
       - name: Update Dependencies
         run: |
+          git config --global --add safe.directory ${GITHUB_WORKSPACE}
           bash ${GITHUB_WORKSPACE}/support/scripts/update_env.sh
 
       # Initializes the CodeQL tools for scanning.
@@ -285,6 +292,7 @@ jobs:
 
     - name: Update Dependencies
       run: |
+        git config --global --add safe.directory ${GITHUB_WORKSPACE}
         bash ${GITHUB_WORKSPACE}/support/scripts/update_env.sh
 
     # Initializes the CodeQL tools for scanning.
