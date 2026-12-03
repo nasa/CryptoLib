@@ -156,7 +156,7 @@ int32_t Crypto_TM_ApplySecurity(
 
 TM security is applied in place. `pTfBuffer` points to the transfer-frame buffer and `len_ingest` is the current frame length. The standard API treats the writable capacity as equal to `len_ingest` and returns `CRYPTO_LIB_ERR_BUFFER_SIZE` if processing would require more space.
 
-When the caller has allocated additional space for security headers, padding, or authentication data, use the capacity-aware variant:
+When the caller has allocated additional space, primarily for CBC padding, use the capacity-aware variant:
 
 ```c
 int32_t Crypto_TM_ApplySecurity_WithCapacity(
@@ -191,7 +191,7 @@ int32_t Crypto_AOS_ApplySecurity(
 
 AOS security is applied in place. `pTfBuffer` points to the transfer-frame buffer and `len_ingest` is the current frame length. The standard API treats the writable capacity as equal to `len_ingest` and returns `CRYPTO_LIB_ERR_BUFFER_SIZE` if processing would require more space.
 
-When the caller has allocated additional space for security headers, padding, or authentication data, use the capacity-aware variant:
+When the caller has allocated additional space, primarily for CBC padding, use the capacity-aware variant:
 
 ```c
 int32_t Crypto_AOS_ApplySecurity_WithCapacity(

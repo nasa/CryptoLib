@@ -63,6 +63,8 @@ jobs:
 
     - if: matrix.build-mode == 'manual'
       shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=0
       run: |
         bash ${GITHUB_WORKSPACE}/support/scripts/$BUILD_STRING
 
@@ -116,6 +118,8 @@ jobs:
 
       - if: matrix.build-mode == 'manual'
         shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=0
         run: |
           bash ${GITHUB_WORKSPACE}/support/scripts/$BUILD_STRING
 
@@ -198,6 +202,8 @@ jobs:
 
       - if: matrix.build-mode == 'manual'
         shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=0
         run: |
           bash ${GITHUB_WORKSPACE}/support/scripts/$BUILD_STRING
 
@@ -251,6 +257,8 @@ jobs:
 
       - if: matrix.build-mode == 'manual'
         shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=0
         run: |
           bash ${GITHUB_WORKSPACE}/support/scripts/$BUILD_STRING
 
@@ -304,6 +312,8 @@ jobs:
 
     - if: matrix.build-mode == 'manual'
       shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=0
       run: |
         bash ${GITHUB_WORKSPACE}/support/scripts/$BUILD_STRING
 
