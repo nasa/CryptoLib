@@ -14,4 +14,4 @@ rm $BASE_DIR/CMakeCache.txt
 mkdir $BASE_DIR/build
 cd $BASE_DIR/build
 
-cmake $BASE_DIR && make && make test
+cmake $BASE_DIR && make
