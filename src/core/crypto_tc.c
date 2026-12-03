@@ -410,14 +410,12 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
-                free(p_new_enc_frame);
                 return status;
             }
             if (ekp->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
-                free(p_new_enc_frame);
                 return status;
             }
         }
@@ -431,14 +429,12 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
-                free(p_new_enc_frame);
                 return status;
             }
             if (akp->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
-                free(p_new_enc_frame);
                 return status;
             }
         }
@@ -499,7 +495,6 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
                 {
                     Crypto_TC_Safe_Free_Ptr(*aad);
                     status = CRYPTO_LIB_ERR_KEY_LENGTH_ERROR;
-                    free(p_new_enc_frame);
                     mc_if->mc_log(status);
                     return status;
                 }
@@ -594,7 +589,6 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
         if (status != CRYPTO_LIB_SUCCESS)
         {
             Crypto_TC_Safe_Free_Ptr(*aad);
-            free(p_new_enc_frame);
             mc_if->mc_log(status);
             return status; // Cryptography IF call failed, return.
         }
@@ -1053,7 +1047,7 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     // Local Variables
     int32_t                 status = CRYPTO_LIB_SUCCESS;
     TC_FramePrimaryHeader_t temp_tc_header;
-    SecurityAssociation_t  *sa_ptr                            = NULL;
+    SecurityAssociation_t  *sa_ptr CRYPTO_MARIADB_SA_GUARD    = NULL;
     uint8_t                *p_new_enc_frame                   = NULL;
     uint8_t                 sa_service_type                   = -1;
     uint16_t                mac_loc                           = 0;
@@ -1100,10 +1094,6 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     {
         status = CRYPTO_LIB_ERR_TC_FRAME_LENGTH_MISMATCH;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1252,6 +1242,7 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     if (status != CRYPTO_LIB_SUCCESS)
     {
         mc_if->mc_log(status);
+        free(p_new_enc_frame);
         return status;
     }
     // Set anti-replay sequence number if specified
@@ -1308,10 +1299,7 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     if (status != CRYPTO_LIB_SUCCESS)
     {
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
+        free(p_new_enc_frame);
         return status;
     }
 
@@ -1327,10 +1315,6 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     *pp_in_frame = p_new_enc_frame;
 
     status = sa_if->sa_save_sa(sa_ptr);
-    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_TC_ApplySecurity END -----\n" RESET);
@@ -1972,10 +1956,10 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     // Local Variables
     cam_cookies                            = cam_cookies;
     int32_t                status          = CRYPTO_LIB_SUCCESS;
-    SecurityAssociation_t *sa_ptr          = NULL;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
     uint8_t                sa_service_type = -1;
     uint8_t               *aad             = NULL;
-    uint16_t               aad_len;
+    uint16_t               aad_len               = 0;
     uint32_t               encryption_cipher;
     uint8_t                ecs_is_aead_algorithm = -1;
     crypto_key_t          *ekp                   = NULL;
@@ -2061,6 +2045,15 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
         return status;
     }
 
+    if (crypto_config_tc.unique_sa_per_mapid == TC_UNIQUE_SA_PER_MAP_ID_TRUE &&
+        tc_current_managed_parameters_struct.has_segmentation_hdr == TC_HAS_SEGMENT_HDRS &&
+        sa_ptr->gvcid_blk.mapid != (tc_sdls_processed_frame->tc_sec_header.sh & 0x3F))
+    {
+        status = CRYPTO_LIB_ERR_INVALID_MAPID;
+        mc_if->mc_log(status);
+        return status;
+    }
+
     // Allocate the necessary byte arrays within the security header + trailer given the SA
     tc_sdls_processed_frame->tc_sec_header.iv_field_len  = sa_ptr->iv_len;
     tc_sdls_processed_frame->tc_sec_header.sn_field_len  = sa_ptr->arsn_len;
@@ -2072,6 +2065,17 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
 
     // Determine Algorithm cipher & mode. // TODO - Parse authentication_cipher, and handle AEAD cases properly
     Crypto_TC_Get_Ciper_Mode_TCP(sa_service_type, &encryption_cipher, &ecs_is_aead_algorithm, sa_ptr);
+
+    /* AEAD encryption-only mode does not authenticate its received IV.  With
+     * replay enforcement enabled, accepting that IV would persist
+     * attacker-controlled replay state. */
+    if (sa_service_type == SA_ENCRYPTION && ecs_is_aead_algorithm == CRYPTO_TRUE &&
+        crypto_config_tc.ignore_anti_replay == TC_IGNORE_ANTI_REPLAY_FALSE)
+    {
+        status = CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION;
+        mc_if->mc_log(status);
+        return status;
+    }
 
     if (ecs_is_aead_algorithm == CRYPTO_FALSE && sa_service_type == SA_AUTHENTICATED_ENCRYPTION)
     {
@@ -2205,10 +2209,6 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     {
         Crypto_TC_Safe_Free_Ptr(aad);
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status; // Cryptography IF call failed, return.
     }
     // Now that MAC has been verified, check IV & ARSN if applicable
@@ -2249,10 +2249,6 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     }
 
     Crypto_TC_Safe_Free_Ptr(aad);
-    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
 
     mc_if->mc_log(status);
     return status;

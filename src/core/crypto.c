@@ -1680,39 +1680,25 @@ int32_t Crypto_is_safe_path(const char *s)
     return CRYPTO_LIB_SUCCESS;
 }
 
-int32_t Crypto_check_buffer_size(uint8_t *buf, uint16_t required)
+int32_t Crypto_check_buffer_capacity(uint16_t available, uint16_t required)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
-#if defined(__linux__)
-#include <malloc.h>
-    if (malloc_usable_size(buf) < required)
+    if (available < required)
     {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
+        int32_t status = CRYPTO_LIB_ERR_BUFFER_SIZE;
 #ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", malloc_usable_size(buf), required);
+        printf("Buffer capacity is %u bytes, but operation requires %u bytes\n", available, required);
 #endif
         mc_if->mc_log(status);
+        return status;
     }
-#elif defined(__APPLE__)
-#include <malloc/malloc.h>
-    if (malloc_size(buf) < required)
+    return CRYPTO_LIB_SUCCESS;
+}
+
+void Crypto_SA_MariaDB_Cleanup(SecurityAssociation_t **sa_ptr)
+{
+    if (sa_ptr != NULL && *sa_ptr != NULL && crypto_config_global.sa_type == SA_TYPE_MARIADB)
     {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
-#ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", malloc_size(buf), required);
-#endif
-        mc_if->mc_log(status);
+        free(*sa_ptr);
+        *sa_ptr = NULL;
     }
-#elif defined(_WIN32)
-#include <malloc.h>
-    if (_msize(buf) < required)
-    {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
-#ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", _msize(buf), required);
-#endif
-        mc_if->mc_log(status);
-    }
-#endif
-    return status;
 }

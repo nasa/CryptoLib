@@ -1527,7 +1527,7 @@ UTEST(AOS_APPLY, AES_CBC_256_ENCRYPT_16B_PADDING)
     akp->key_state    = KEY_ACTIVE;
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);
@@ -1584,7 +1584,7 @@ UTEST(AOS_APPLY, AES_CBC_256_ENCRYPT_2B_PADDING)
     memset(sa_ptr->abm, 0xFF, (sa_ptr->abm_len * sizeof(uint8_t))); // Set all bits in the anti-replay bitmask
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);
@@ -1641,7 +1641,7 @@ UTEST(AOS_APPLY, AES_CBC_256_ENCRYPT_2B_SHPLF)
     memset(sa_ptr->abm, 0xFF, (sa_ptr->abm_len * sizeof(uint8_t))); // Set all bits in the anti-replay bitmask
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);
@@ -1979,7 +1979,7 @@ UTEST(AOS_APPLY, AES_CBC_256_ENCRYPT_12B_PADDING_TRUNC_IV)
     akp->key_state    = KEY_ACTIVE;
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);

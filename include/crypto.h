@@ -174,11 +174,15 @@ void     Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, 
 
 // Telemetry (TM)
 extern int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest);
+extern int32_t Crypto_TM_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest,
+                                                    uint16_t buffer_capacity);
 extern int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *pp_processed_frame,
                                          uint16_t *p_decrypted_length);
 
 // Advanced Orbiting Systems (AOS)
 extern int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest);
+extern int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest,
+                                                     uint16_t buffer_capacity);
 extern int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
                                           uint16_t *p_decrypted_length);
 
@@ -191,7 +195,14 @@ extern char *Crypto_Get_Error_Code_Enum_String(int32_t crypto_error_code);
 
 int32_t Crypto_Get_Security_Header_Length(SecurityAssociation_t *sa_ptr);
 int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr);
-int32_t Crypto_check_buffer_size(uint8_t *buf, uint16_t required);
+int32_t Crypto_check_buffer_capacity(uint16_t available, uint16_t required);
+void    Crypto_SA_MariaDB_Cleanup(SecurityAssociation_t **sa_ptr);
+
+#if defined(__GNUC__) || defined(__clang__)
+#define CRYPTO_MARIADB_SA_GUARD __attribute__((cleanup(Crypto_SA_MariaDB_Cleanup)))
+#else
+#error "CryptoLib requires compiler cleanup support for Security Association ownership"
+#endif
 
 int32_t crypto_handle_incrementing_nontransmitted_counter(uint8_t *dest, uint8_t *src, int src_full_len,
                                                           int transmitted_len, int window);

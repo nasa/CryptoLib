@@ -52,12 +52,18 @@ Loads the ingest frame into the global tc_frame while performing various types o
 
 ### Crypto_TM_ApplySecurity
 
-int32_t Crypto_TM_ApplySecurity(SecurityAssociation_t uint8_t* pTfBuffer)
+int32_t Crypto_TM_ApplySecurity(uint8_t* pTfBuffer, uint16_t len_ingest)
+
+int32_t Crypto_TM_ApplySecurity_WithCapacity(uint8_t* pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
 
 Accepts a pointer to a plain-text telemetry frame, and performs the in-place encryption or authentication while populating SDLS fields as required.  The specifics of encryption or authentication are determined by bits set within the frame header, which are then used to correlate the appropriate security association.
 
 **Function Inputs**
   > **_pTfBuffer_**: Pointer to the transfer frame buffer which will be used for in-place encryption or authentication. 
+
+  > **_len_ingest_**: Length of the input frame currently stored in `pTfBuffer`.
+
+  > **_buffer_capacity_**: Capacity of `pTfBuffer`. Use the capacity-aware function whenever security processing can grow the frame. The legacy function treats capacity as equal to `len_ingest` and returns `CRYPTO_LIB_ERR_BUFFER_SIZE` rather than writing past that boundary.
 
 **Function Return Values:**
   > All Error Codes and Status Codes can be found within the `include/crypto_error.h` header file.
@@ -86,12 +92,18 @@ Performs various types of decryption on the passed input frame.  This could be, 
 
 ### Crypto_AOS_ApplySecurity
 
-int32_t Crypto_AOS_ApplySecurity(SecurityAssociation_t uint8_t* pTfBuffer)
+int32_t Crypto_AOS_ApplySecurity(uint8_t* pTfBuffer, uint16_t len_ingest)
+
+int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t* pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
 
 Accepts a pointer to a plain-text telemetry frame, and performs the in-place encryption or authentication while populating SDLS fields as required.  The specifics of encryption or authentication are determined by bits set within the frame header, which are then used to correlate the appropriate security association.
 
 **Function Inputs**
   > **_pTfBuffer_**: Pointer to the transfer frame buffer which will be used for in-place encryption or authentication. 
+
+  > **_len_ingest_**: Length of the input frame currently stored in `pTfBuffer`.
+
+  > **_buffer_capacity_**: Capacity of `pTfBuffer`. Use the capacity-aware function whenever security processing can grow the frame. The legacy function treats capacity as equal to `len_ingest` and returns `CRYPTO_LIB_ERR_BUFFER_SIZE` rather than writing past that boundary.
 
 **Function Return Values:**
   > All Error Codes and Status Codes can be found within the `include/crypto_error.h` header file.
