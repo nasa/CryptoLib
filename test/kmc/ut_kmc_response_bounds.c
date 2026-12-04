@@ -5,15 +5,13 @@
 
 int main(void)
 {
-    const char *responses[] = {
-        "[\"metadata\"]", "{\"metadata\":\"ok\",\"httpCode\":200}",
-        "{\"extension\":{\"metadata\":\"nested\"},\"httpCode\":200}",
-        "{\"extension\":\"metadata\"}"
-    };
+    const char *responses[] = {"[\"metadata\"]", "{\"metadata\":\"ok\",\"httpCode\":200}",
+                               "{\"extension\":{\"metadata\":\"nested\"},\"httpCode\":200}",
+                               "{\"extension\":\"metadata\"}"};
     for (size_t n = 0; n < sizeof(responses) / sizeof(responses[0]); ++n)
     {
         jsmn_parser parser;
-        jsmntok_t tokens[64];
+        jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, responses[n], strlen(responses[n]), tokens, 64);
         assert(count > 0);
@@ -26,17 +24,15 @@ int main(void)
     }
     /* Real KMC responses place httpCode under status, while result stays at
      * the root. Unrelated nested httpCode/result lookalikes must be ignored. */
-    const char *status_responses[] = {
-        "{\"status\":{\"httpCode\":200,\"reason\":\"OK\"},\"result\":true}",
-        "{\"result\":true,\"status\":{\"reason\":\"OK\",\"httpCode\":200}}",
-        "{\"extension\":{\"httpCode\":200,\"result\":true}}",
-        "{\"extension\":{\"status\":{\"httpCode\":200}}}",
-        "{\"status\":[{\"httpCode\":200}]}"
-    };
+    const char *status_responses[] = {"{\"status\":{\"httpCode\":200,\"reason\":\"OK\"},\"result\":true}",
+                                      "{\"result\":true,\"status\":{\"reason\":\"OK\",\"httpCode\":200}}",
+                                      "{\"extension\":{\"httpCode\":200,\"result\":true}}",
+                                      "{\"extension\":{\"status\":{\"httpCode\":200}}}",
+                                      "{\"status\":[{\"httpCode\":200}]}"};
     for (size_t n = 0; n < sizeof(status_responses) / sizeof(status_responses[0]); ++n)
     {
         jsmn_parser parser;
-        jsmntok_t tokens[64];
+        jsmntok_t   tokens[64];
         const char *json = status_responses[n];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, json, strlen(json), tokens, 64);
@@ -58,7 +54,7 @@ int main(void)
     {
         const char *multiple_roots = "{}{\"httpCode\":200,\"result\":true}";
         jsmn_parser parser;
-        jsmntok_t tokens[64];
+        jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, multiple_roots, strlen(multiple_roots), tokens, 64);
         assert(count > 0);
@@ -73,7 +69,7 @@ int main(void)
     assert(kmc_copy_metadata(destination, sizeof(destination), segment));
     assert(destination[255] == 0);
     uint8_t decoded[16] = {1};
-    uint8_t mac[16] = {0};
+    uint8_t mac[16]     = {0};
     assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 0));
     assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 15));
     assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 17));

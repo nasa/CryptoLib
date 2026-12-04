@@ -1951,7 +1951,7 @@ void Crypto_TC_Set_Segment_Header(TC_t *tc_sdls_processed_frame, uint8_t *ingest
  * CCSDS Compliance: CCSDS 355.0-B-2 Section 4.3 (TC Security Processing)
  **/
 static int32_t Crypto_TC_ProcessSecurity_Internal(uint8_t *ingest, int *len_ingest, TC_t *tc_sdls_processed_frame,
-                                      char *cam_cookies)
+                                                  char *cam_cookies)
 {
     // Local Variables
     cam_cookies                                           = cam_cookies;

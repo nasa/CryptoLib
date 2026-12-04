@@ -478,12 +478,12 @@ UTEST(CRYPTO_C, OTAR_0_140_142_FAIL_TEST)
 UTEST(CRYPTO, PARTIAL_IV_STATIC_PREFIX)
 {
     SecurityAssociation_t sa = {0};
-    sa.ecs = CRYPTO_CIPHER_AES256_GCM;
-    sa.iv_len = 12;
-    sa.shivf_len = 2;
-    sa.arsnw = 5;
-    sa.iv[0] = 0xA5;
-    sa.iv[11] = 0x20;
+    sa.ecs                   = CRYPTO_CIPHER_AES256_GCM;
+    sa.iv_len                = 12;
+    sa.shivf_len             = 2;
+    sa.arsnw                 = 5;
+    sa.iv[0]                 = 0xA5;
+    sa.iv[11]                = 0x20;
     uint8_t received[12];
     memcpy(received, sa.iv, sizeof(received));
     received[11] = 0x21;

@@ -40,23 +40,21 @@ static int kmc_valid_response(const jsmntok_t *t, int count)
 
 static int kmc_response_field(const char *json, const jsmntok_t *t, int count, int i)
 {
-    if (i + 1 >= count || t[i].type != JSMN_STRING || t[i].size != 1 ||
-        t[i].start <= t[0].start || t[i + 1].end >= t[0].end ||
-        (t[i + 1].type != JSMN_STRING && t[i + 1].type != JSMN_PRIMITIVE))
+    if (i + 1 >= count || t[i].type != JSMN_STRING || t[i].size != 1 || t[i].start <= t[0].start ||
+        t[i + 1].end >= t[0].end || (t[i + 1].type != JSMN_STRING && t[i + 1].type != JSMN_PRIMITIVE))
         return 0;
     for (int parent = 1; parent < i; ++parent)
     {
-        if ((t[parent].type == JSMN_ARRAY || t[parent].type == JSMN_OBJECT) &&
-            t[parent].start < t[i].start && t[parent].end > t[i].end)
+        if ((t[parent].type == JSMN_ARRAY || t[parent].type == JSMN_OBJECT) && t[parent].start < t[i].start &&
+            t[parent].end > t[i].end)
         {
             /* KMC wraps its HTTP status in a top-level status object. Only
              * httpCode may be selected from that object; other nested keys
              * remain excluded from the response field walkers. */
-            if (t[parent].type == JSMN_OBJECT && parent > 0 &&
-                t[parent - 1].type == JSMN_STRING && t[parent - 1].size == 1 &&
-                t[parent - 1].end - t[parent - 1].start == 6 &&
-                memcmp(json + t[parent - 1].start, "status", 6) == 0 &&
-                t[i].end - t[i].start == 8 && memcmp(json + t[i].start, "httpCode", 8) == 0)
+            if (t[parent].type == JSMN_OBJECT && parent > 0 && t[parent - 1].type == JSMN_STRING &&
+                t[parent - 1].size == 1 && t[parent - 1].end - t[parent - 1].start == 6 &&
+                memcmp(json + t[parent - 1].start, "status", 6) == 0 && t[i].end - t[i].start == 8 &&
+                memcmp(json + t[i].start, "httpCode", 8) == 0)
                 continue;
             return 0;
         }

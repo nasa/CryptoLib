@@ -1372,9 +1372,9 @@ int32_t Crypto_Check_Anti_Replay_GCM(SecurityAssociation_t *sa_ptr, uint8_t *iv,
             {
                 // Whole IV gets checked in MAC validation previously, this only verifies transmitted portion is what we
                 // expect.
-                status = Crypto_window(iv + (sa_ptr->iv_len - sa_ptr->shivf_len),
-                                       sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len,
-                                       sa_ptr->arsnw);
+                status =
+                    Crypto_window(iv + (sa_ptr->iv_len - sa_ptr->shivf_len),
+                                  sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len, sa_ptr->arsnw);
             }
 #ifdef DEBUG
             printf("Received IV is\n\t");
