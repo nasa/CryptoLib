@@ -1134,6 +1134,16 @@ int32_t Crypto_TM_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_in
      * Reference CCSDS SDLP 3550b1 4.1.1.1.3
      **/
 
+    /* Bound the complete layout before writing any security fields. */
+    uint32_t layout_end = (uint32_t)idx + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len +
+                          sa_ptr->shplf_len + sa_ptr->stmacf_len;
+    if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF)
+        layout_end += OCF_SIZE;
+    if (tm_current_managed_parameters_struct.has_fecf == TM_HAS_FECF)
+        layout_end += FECF_SIZE;
+    if (layout_end > len_ingest || layout_end > buffer_capacity)
+        return CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
+
     // Set SPI
     pTfBuffer[idx] = (uint8_t)(sa_ptr->spi >> 8);
     idx++;
@@ -2128,6 +2138,16 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
             mc_if->mc_log(status);
             return status;
         }
+
+        /* byte_idx is past SPI; bound remaining fields before parsing. */
+        uint32_t layout_end = (uint32_t)byte_idx + sa_ptr->shivf_len + sa_ptr->shsnf_len +
+                              sa_ptr->shplf_len + sa_ptr->stmacf_len;
+        if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF)
+            layout_end += OCF_SIZE;
+        if (tm_current_managed_parameters_struct.has_fecf == TM_HAS_FECF)
+            layout_end += FECF_SIZE;
+        if (layout_end > len_ingest || layout_end > tm_current_managed_parameters_struct.max_frame_size)
+            return CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
 
         // Parse & Check FECF, if present, and update fecf length
         status = Crypto_TM_FECF_Validate(p_ingest, len_ingest, sa_ptr);

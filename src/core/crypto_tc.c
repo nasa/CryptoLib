@@ -1950,7 +1950,7 @@ void Crypto_TC_Set_Segment_Header(TC_t *tc_sdls_processed_frame, uint8_t *ingest
  *
  * CCSDS Compliance: CCSDS 355.0-B-2 Section 4.3 (TC Security Processing)
  **/
-int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc_sdls_processed_frame,
+static int32_t Crypto_TC_ProcessSecurity_Internal(uint8_t *ingest, int *len_ingest, TC_t *tc_sdls_processed_frame,
                                       char *cam_cookies)
 {
     // Local Variables
@@ -2007,6 +2007,11 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
         mc_if->mc_log(status);
         return status;
     } // Unable to get necessary Managed Parameters for TC TF -- return with error.
+
+    if (*len_ingest > tc_current_managed_parameters_struct.max_frame_size)
+    {
+        return CRYPTO_LIB_ERR_TC_FRAME_SIZE_EXCEEDS_MANAGED_PARAM_MAX_LIMIT;
+    }
 
     // Segment Header
     if (*len_ingest >= 6)
@@ -2189,6 +2194,7 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
         tc_sdls_processed_frame->tc_header.fl) // invalid header parsed, sizes overflowed & make no sense!
     {
         status = CRYPTO_LIB_ERR_INVALID_HEADER;
+        Crypto_TC_Safe_Free_Ptr(aad);
         mc_if->mc_log(status);
         return status;
     }
@@ -2200,6 +2206,7 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     status = Crypto_TC_Get_Keys(&ekp, &akp, sa_ptr);
     if (status != CRYPTO_LIB_SUCCESS)
     {
+        Crypto_TC_Safe_Free_Ptr(aad);
         mc_if->mc_log(status);
         return status;
     }
@@ -2251,6 +2258,23 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     Crypto_TC_Safe_Free_Ptr(aad);
 
     mc_if->mc_log(status);
+    return status;
+}
+
+/* Commit caller-visible output only after all receive checks succeed. */
+int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *output, char *cam_cookies)
+{
+    if (output == NULL)
+        return CRYPTO_LIB_ERR_NULL_BUFFER;
+    memset(output, 0, sizeof(*output));
+    TC_t pending;
+    memset(&pending, 0, sizeof(pending));
+    int32_t status = Crypto_TC_ProcessSecurity_Internal(ingest, len_ingest, &pending, cam_cookies);
+    if (status == CRYPTO_LIB_SUCCESS)
+        memcpy(output, &pending, sizeof(*output));
+    volatile uint8_t *wipe = (volatile uint8_t *)&pending;
+    for (size_t i = 0; i < sizeof(pending); ++i)
+        wipe[i] = 0;
     return status;
 }
 

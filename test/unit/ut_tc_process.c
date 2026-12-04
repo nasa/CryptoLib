@@ -237,6 +237,43 @@ UTEST(TC_PROCESS, EXERCISE_IV_AUTHENTICATED_ENCRYPTION)
     ASSERT_EQ(0, memcmp(processed_frame->tc_pdu, raw_frame + TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE,
                         processed_frame->tc_pdu_len));
 
+    /* A rejected replay must not leave the previously decrypted PDU visible. */
+    ingest_len = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW,
+              Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    ASSERT_EQ(0, processed_frame->tc_pdu_len);
+    for (size_t i = 0; i < sizeof(processed_frame->tc_pdu); ++i)
+        ASSERT_EQ(0, processed_frame->tc_pdu[i]);
+
+    /* Disable only the FECF check so a corrupted tag reaches the backend. */
+    crypto_config_tc.crypto_check_fecf = TC_CHECK_FECF_FALSE;
+    memcpy(sa_ptr->iv, receiver_iv, sa_ptr->iv_len);
+    secured_frame[secured_frame_len - FECF_SIZE - 1] ^= 1;
+    ingest_len = secured_frame_len;
+    ASSERT_NE(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    ASSERT_EQ(0, processed_frame->tc_pdu_len);
+    for (size_t i = 0; i < sizeof(processed_frame->tc_pdu); ++i)
+        ASSERT_EQ(0, processed_frame->tc_pdu[i]);
+    secured_frame[secured_frame_len - FECF_SIZE - 1] ^= 1;
+
+    /* Repeated post-AAD key failures exercise cleanup under LeakSanitizer. */
+    crypto_key_t *key = key_if->get_key(sa_ptr->ekid);
+    key->key_state = KEY_PREACTIVE;
+    for (int i = 0; i < 32; ++i)
+    {
+        ingest_len = secured_frame_len;
+        ASSERT_NE(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    }
+    key->key_state = KEY_ACTIVE;
+
+    tc_gvcid_managed_parameters_array[0].max_frame_size = secured_frame_len - 1;
+    ingest_len = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_ERR_TC_FRAME_SIZE_EXCEEDS_MANAGED_PARAM_MAX_LIMIT,
+              Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    tc_gvcid_managed_parameters_array[0].max_frame_size = secured_frame_len;
+    ingest_len = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+
     free(processed_frame);
     free(secured_frame);
     free(raw_frame);

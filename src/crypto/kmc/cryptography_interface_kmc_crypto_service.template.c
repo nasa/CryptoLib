@@ -32,6 +32,55 @@
 #define CAM_MAX_AUTH_RETRIES   4
 #define KMC_MAX_RESPONSE_BYTES (1024 * 1024) // 1MB
 
+/* Responses must be objects. Unknown nested extension fields are permitted. */
+static int kmc_valid_response(const jsmntok_t *t, int count)
+{
+    return count > 0 && t[0].type == JSMN_OBJECT;
+}
+
+static int kmc_response_field(const char *json, const jsmntok_t *t, int count, int i)
+{
+    if (i + 1 >= count || t[i].type != JSMN_STRING || t[i].size != 1 ||
+        t[i].start <= t[0].start || t[i + 1].end >= t[0].end ||
+        (t[i + 1].type != JSMN_STRING && t[i + 1].type != JSMN_PRIMITIVE))
+        return 0;
+    for (int parent = 1; parent < i; ++parent)
+    {
+        if ((t[parent].type == JSMN_ARRAY || t[parent].type == JSMN_OBJECT) &&
+            t[parent].start < t[i].start && t[parent].end > t[i].end)
+        {
+            /* KMC wraps its HTTP status in a top-level status object. Only
+             * httpCode may be selected from that object; other nested keys
+             * remain excluded from the response field walkers. */
+            if (t[parent].type == JSMN_OBJECT && parent > 0 &&
+                t[parent - 1].type == JSMN_STRING && t[parent - 1].size == 1 &&
+                t[parent - 1].end - t[parent - 1].start == 6 &&
+                memcmp(json + t[parent - 1].start, "status", 6) == 0 &&
+                t[i].end - t[i].start == 8 && memcmp(json + t[i].start, "httpCode", 8) == 0)
+                continue;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int kmc_copy_metadata(char *dest, size_t capacity, const char *line)
+{
+    size_t length = strlen(line);
+    if (length >= capacity)
+        return 0;
+    memcpy(dest, line, length + 1);
+    return 1;
+}
+
+static int kmc_copy_icv(uint8_t *mac, size_t mac_size, const uint8_t *decoded, size_t decoded_size)
+{
+    if (decoded_size != mac_size)
+        return 0;
+    memcpy(mac, decoded, mac_size);
+    return 1;
+}
+
 // libcurl call-back response handling Structures
 typedef struct
 {
@@ -386,7 +435,7 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
                                   64); // "chunk->response" is the char array holding the json content
 
     // Find the 'base64ciphertext' token
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -402,6 +451,8 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     char   *ciphertext_IV_base64 = NULL;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         if (jsoneq(chunk_write->response, &t[json_idx], "metadata") == 0)
         {
             uint32_t len_ciphertext = t[json_idx + 1].end - t[json_idx + 1].start;
@@ -417,7 +468,12 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
             for (line = strtok_r(ciphertext_IV_base64, ",", &outer_loop); line != NULL;
                  line = strtok_r(NULL, ",", &outer_loop))
             {
-                strncpy(temp_buff, line, sizeof(temp_buff));
+                if (!kmc_copy_metadata(temp_buff, sizeof(temp_buff), line))
+                {
+                    memory_write_destroy(chunk_write);
+                    free(ciphertext_IV_base64);
+                    return CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
+                }
 
                 for (token = strtok_r(temp_buff, ":", &inner_loop); token != NULL;
                      token = strtok_r(NULL, ":", &inner_loop))
@@ -728,7 +784,7 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
                                   64); // "chunk->response" is the char array holding the json content
 
     // Find the 'base64ciphertext' token
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -744,6 +800,8 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     char   *cleartext_base64 = NULL;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         // check "httpCode" field for non-200 status codes!!!
         if (jsoneq(chunk_write->response, &t[json_idx], "base64cleartext") == 0)
         {
@@ -966,7 +1024,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
                                   64); // "chunk->response" is the char array holding the json content
 
     // Find the 'integrityCheckValue' token
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -982,6 +1040,8 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     char   *icv_base64    = NULL;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         if (jsoneq(chunk_write->response, &t[json_idx], "metadata") == 0)
         {
             /* We may use strndup() to fetch string value */
@@ -1132,7 +1192,13 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     printf("\n");
 #endif
 
-    memcpy(mac, icv_decoded, mac_size);
+    if (!kmc_copy_icv(mac, mac_size, icv_decoded, icv_decoded_len))
+    {
+        free(icv_decoded);
+        free(chunk_read);
+        memory_write_destroy(chunk_write);
+        return CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
+    }
     free(chunk_read);
     memory_write_destroy(chunk_write);
     free(icv_decoded);
@@ -1271,7 +1337,7 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
     int parse_result = jsmn_parse(&p, chunk_write->response, strlen(chunk_write->response), t,
                                   64); // "chunk->response" is the char array holding the json content
 
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -1287,6 +1353,8 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
     uint8_t http_status_found = CRYPTO_FALSE;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         if (jsoneq(chunk_write->response, &t[json_idx], "httpCode") == 0)
         {
             /* We may use strndup() to fetch string value */
@@ -1565,7 +1633,7 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
                                   64); // "chunk->response" is the char array holding the json content
 
     // Find the 'base64ciphertext' token
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -1590,6 +1658,8 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
     char   *ciphertext_IV_base64 = NULL;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         if (jsoneq(chunk_write->response, &t[json_idx], "metadata") == 0)
         {
             uint32_t len_ciphertext = t[json_idx + 1].end - t[json_idx + 1].start;
@@ -1605,7 +1675,12 @@ static int32_t cryptography_aead_encrypt(uint8_t *data_out, size_t len_data_out,
             for (line = strtok_r(ciphertext_IV_base64, ",", &outer_loop); line != NULL;
                  line = strtok_r(NULL, ",", &outer_loop))
             {
-                strncpy(temp_buff, line, sizeof(temp_buff));
+                if (!kmc_copy_metadata(temp_buff, sizeof(temp_buff), line))
+                {
+                    memory_write_destroy(chunk_write);
+                    free(ciphertext_IV_base64);
+                    return CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
+                }
 
                 for (token = strtok_r(temp_buff, ":", &inner_loop); token != NULL;
                      token = strtok_r(NULL, ":", &inner_loop))
@@ -2075,7 +2150,7 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
                                   64); // "chunk->response" is the char array holding the json content
 
     // Find the 'base64ciphertext' token
-    if (parse_result < 0)
+    if (!kmc_valid_response(t, parse_result))
     {
         status = CRYPTOGRAPHY_KMC_CRYPTO_JSON_PARSE_ERROR;
 #ifdef DEBUG
@@ -2095,6 +2170,8 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     char   *cleartext_base64 = NULL;
     for (json_idx = 1; json_idx < parse_result; json_idx++)
     {
+        if (!kmc_response_field(chunk_write->response, t, parse_result, json_idx))
+            continue;
         // check "httpCode" field for non-200 status codes!!!
         if (jsoneq(chunk_write->response, &t[json_idx], "base64cleartext") == 0)
         {
