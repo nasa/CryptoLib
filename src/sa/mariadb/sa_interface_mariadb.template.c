@@ -393,6 +393,14 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
     char *acs_byte_str = NULL;
     while ((row = mysql_fetch_row(result)))
     {
+        unsigned long *row_lengths = mysql_fetch_lengths(result);
+        if (row_lengths == NULL)
+        {
+            status = SADB_INVALID_SA_FIELD_VALUE;
+            free(sa);
+            mysql_free_result(result);
+            return status;
+        }
         for (int i = 0; i < num_fields; i++)
         {
             // Parse out all the field names.
@@ -424,7 +432,15 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
                 else // Cryptography Type KMC Crypto Service with PKCS12 String Key References
                 {
                     sa->ekid = 0;
-                    memcpy(sa->ek_ref, row[i], strlen(row[i]) + 1);
+                    if (row_lengths[i] >= sizeof(sa->ek_ref))
+                    {
+                        status = SADB_INVALID_SA_FIELD_VALUE;
+                        free(sa);
+                        mysql_free_result(result);
+                        return status;
+                    }
+                    memcpy(sa->ek_ref, row[i], row_lengths[i]);
+                    sa->ek_ref[row_lengths[i]] = '\0';
                 }
                 continue;
             }
@@ -436,7 +452,15 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
                 }
                 else // Cryptography Type KMC Crypto Service with PKCS12 String Key References
                 {
-                    memcpy(sa->ak_ref, row[i], strlen(row[i]) + 1);
+                    if (row_lengths[i] >= sizeof(sa->ak_ref))
+                    {
+                        status = SADB_INVALID_SA_FIELD_VALUE;
+                        free(sa);
+                        mysql_free_result(result);
+                        return status;
+                    }
+                    memcpy(sa->ak_ref, row[i], row_lengths[i]);
+                    sa->ak_ref[row_lengths[i]] = '\0';
                 }
                 continue;
             }
@@ -548,6 +572,13 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
             if (strcmp(field_names[i], "ecs_len") == 0)
             {
                 sa->ecs_len = atoi(row[i]);
+                if (sa->ecs_len > sizeof(sa->ecs))
+                {
+                    status = SADB_INVALID_SA_FIELD_VALUE;
+                    free(sa);
+                    mysql_free_result(result);
+                    return status;
+                }
                 continue;
             }
             if (strcmp(field_names[i], "HEX(ecs)") == 0)
@@ -563,6 +594,13 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
             if (strcmp(field_names[i], "acs_len") == 0)
             {
                 sa->acs_len = atoi(row[i]);
+                if (sa->acs_len > sizeof(sa->acs))
+                {
+                    status = SADB_INVALID_SA_FIELD_VALUE;
+                    free(sa);
+                    mysql_free_result(result);
+                    return status;
+                }
                 continue;
             }
             if (strcmp(field_names[i], "HEX(acs)") == 0)
@@ -630,7 +668,7 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
         sa->null_iv = IV_NULL_TRUE;
     }
 
-    if (arc_byte_str != NULL)
+    if (status == CRYPTO_LIB_SUCCESS && arc_byte_str != NULL)
     {
         if (sa->arsn_len > 0)
         {
@@ -646,23 +684,39 @@ static int32_t parse_sa_from_mysql_query(char *query, SecurityAssociation_t **se
         sa->null_arsn = ARSN_NULL_TRUE;
     }
 
-    if (sa->abm_len > 0)
+    if (status == CRYPTO_LIB_SUCCESS && sa->abm_len > 0)
     {
         status = convert_hexstring_to_byte_array(abm_byte_str, sa->abm, sa->abm_len);
     }
-    if (sa->ecs_len > 0)
+    if (status == CRYPTO_LIB_SUCCESS && sa->ecs_len > 0)
     {
-        status = convert_hexstring_to_byte_array(ecs_byte_str, &sa->ecs, sa->ecs_len);
+        if (ecs_byte_str == NULL || strlen(ecs_byte_str) != (size_t)sa->ecs_len * 2U)
+        {
+            status = SADB_INVALID_SA_FIELD_VALUE;
+        }
+        else
+        {
+            status = convert_hexstring_to_byte_array(ecs_byte_str, &sa->ecs, sa->ecs_len);
+        }
     }
-    if (sa->acs_len > 0)
+    if (status == CRYPTO_LIB_SUCCESS && sa->acs_len > 0)
     {
-        status = convert_hexstring_to_byte_array(acs_byte_str, &sa->acs, sa->acs_len);
+        if (acs_byte_str == NULL || strlen(acs_byte_str) != (size_t)sa->acs_len * 2U)
+        {
+            status = SADB_INVALID_SA_FIELD_VALUE;
+        }
+        else
+        {
+            status = convert_hexstring_to_byte_array(acs_byte_str, &sa->acs, sa->acs_len);
+        }
     }
 
     if (status != CRYPTO_LIB_SUCCESS)
     {
         status = SADB_INVALID_SA_FIELD_VALUE;
         mc_if->mc_log(status);
+        free(sa);
+        mysql_free_result(result);
         return status;
     }
 

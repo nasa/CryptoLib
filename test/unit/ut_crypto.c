@@ -386,9 +386,9 @@ UTEST(CRYPTO_C, STRUCT_SIZE_VERIFICATION)
     ASSERT_EQ(SDLS_MC_ST_RPLY_SIZE, (size_t)1);
     ASSERT_EQ(SDLS_MC_SN_RPLY_SIZE, (size_t)16);
     ASSERT_EQ(TC_FRAME_PRIMARYHEADER_STRUCT_SIZE, (size_t)5);
-    ASSERT_EQ(TC_FRAME_SECHEADER_SIZE, (size_t)40);
+    ASSERT_EQ(TC_FRAME_SECHEADER_SIZE, (size_t)44);
     ASSERT_EQ(TC_FRAME_SECTRAILER_SIZE, (size_t)MAC_SIZE + 3);
-    ASSERT_EQ(TC_SIZE, (size_t)(5 + 40 + MAC_SIZE + 3 + 2 + 1019));
+    ASSERT_EQ(TC_SIZE, (size_t)(5 + 44 + MAC_SIZE + 3 + 2 + 1019));
     ASSERT_EQ(CCSDS_HDR_SIZE, (size_t)6);
     ASSERT_EQ(ECSS_PUS_SIZE, (size_t)4);
     ASSERT_EQ(CCSDS_SIZE, (size_t)(6 + 4 + 497));
@@ -475,4 +475,27 @@ UTEST(CRYPTO_C, OTAR_0_140_142_FAIL_TEST)
     free(buffer_OTAR_b);
 }
 #endif // CRYPTO_EPROC
+UTEST(CRYPTO, PARTIAL_IV_STATIC_PREFIX)
+{
+    SecurityAssociation_t sa = {0};
+    sa.ecs                   = CRYPTO_CIPHER_AES256_GCM;
+    sa.iv_len                = 12;
+    sa.shivf_len             = 2;
+    sa.arsnw                 = 5;
+    sa.iv[0]                 = 0xA5;
+    sa.iv[11]                = 0x20;
+    uint8_t received[12];
+    memcpy(received, sa.iv, sizeof(received));
+    received[11] = 0x21;
+    int8_t valid = CRYPTO_FALSE;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
+              Crypto_Check_Anti_Replay_GCM(&sa, received, &valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+    ASSERT_EQ(CRYPTO_TRUE, valid);
+    received[11] = 0x20;
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW,
+              Crypto_Check_Anti_Replay_GCM(&sa, received, &valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+    received[11] = 0x26;
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW,
+              Crypto_Check_Anti_Replay_GCM(&sa, received, &valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+}
 UTEST_MAIN();

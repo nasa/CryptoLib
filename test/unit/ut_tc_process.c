@@ -38,7 +38,7 @@ UTEST(TC_PROCESS, EXERCISE_IV)
     Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
                             IV_INTERNAL);
     Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
-                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_TRUE, 0x3F,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_TRUE, TC_CHECK_FECF_TRUE, 0x3F,
                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
     // Crypto_Config_Add_Gvcid_Managed_Parameter(0, 0x0003, 0, TC_HAS_FECF, TC_HAS_SEGMENT_HDRS, TC_OCF_NA, 1024,
     // AOS_NO_FHEC, AOS_NO_IZ, 0);
@@ -116,15 +116,26 @@ UTEST(TC_PROCESS, EXERCISE_IV)
     hex_conversion(buffer_nist_iv_h, (char **)&buffer_nist_iv_b, &buffer_nist_iv_len);
     memcpy(test_association->iv, buffer_nist_iv_b, buffer_nist_iv_len);
 
-    // Expect to fail on replay
-    printf(KGRN "Checking replay - using previous received IV...\n" RESET);
+    test_association->gvcid_blk.mapid = 0;
     status = Crypto_TC_ProcessSecurity(buffer_replay_b, &buffer_replay_len, tc_nist_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_MAPID, status);
+    test_association->gvcid_blk.mapid = 0x3F;
+
+    // Encryption-only frames do not authenticate their received counter and
+    // therefore cannot be used with persistent anti-replay enforcement.
+    printf(KGRN "Checking encryption-only anti-replay configuration...\n" RESET);
+    status = Crypto_TC_ProcessSecurity(buffer_replay_b, &buffer_replay_len, tc_nist_processed_frame);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION, status);
 
     // Expect to fail on counter being too high
     printf(KGRN "Checking replay - using IV outside the window...\n" RESET);
     status = Crypto_TC_ProcessSecurity(buffer_outside_window_b, &buffer_outside_window_len, tc_nist_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION, status);
+
+    // Encryption-only GCM can be processed when replay-state persistence is
+    // explicitly disabled. This keeps success coverage for the valid NIST
+    // vectors without allowing unauthenticated IVs to update the SA.
+    crypto_config_tc.ignore_anti_replay = TC_IGNORE_ANTI_REPLAY_TRUE;
 
     // Expect success on valid IV
     printf(KGRN "Checking valid IV... should be able to receive it... \n" RESET);
@@ -137,13 +148,12 @@ UTEST(TC_PROCESS, EXERCISE_IV)
         Crypto_TC_ProcessSecurity(buffer_good_iv_with_gap_b, &buffer_good_iv_with_gap_len, tc_nist_processed_frame);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
-    // Validate that the SA IV is updated to the most recently received IV
-    // IV length in this testing is 12 bytes
-    printf(KGRN "Verifying IV updated correctly...\n" RESET);
+    // Validate that unauthenticated frames never update persistent IV state.
+    printf(KGRN "Verifying IV was not updated...\n" RESET);
     printf("SA IV is now:\t");
     for (int i = 0; i < test_association->shivf_len; i++)
     {
-        ASSERT_EQ(*(test_association->iv + i), *(buffer_good_iv_with_gap_b + 8 + i)); // 8 is IV offset into packet
+        ASSERT_EQ(*(test_association->iv + i), *(buffer_nist_iv_b + i));
         printf("%02X", *(test_association->iv + i));
     }
     printf("\n");
@@ -156,6 +166,117 @@ UTEST(TC_PROCESS, EXERCISE_IV)
     free(buffer_nist_iv_b);
     free(buffer_nist_key_b);
     free(tc_nist_processed_frame);
+}
+
+/**
+ * @brief Exercise authenticated-encryption IV processing with anti-replay enabled
+ *
+ * Generate an AES-GCM authenticated-encryption frame with the transmit path,
+ * then process it from the receiver's preceding IV state.  A valid tag permits
+ * the received IV to advance the persistent SA state.
+ **/
+UTEST(TC_PROCESS, EXERCISE_IV_AUTHENTICATED_ENCRYPTION)
+{
+    remove("sa_save_file.bin");
+
+    int32_t status = Crypto_Init_TC_Unit_Test();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    SaInterface            sa_if = get_sa_interface_inmemory();
+    SecurityAssociation_t *sa_ptr;
+
+    // Select the AES-GCM authenticated-encryption SA for VCID 0.
+    sa_if->sa_get_from_spi(1, &sa_ptr);
+    sa_ptr->sa_state = SA_NONE;
+    sa_if->sa_get_from_spi(4, &sa_ptr);
+    sa_ptr->sa_state        = SA_OPERATIONAL;
+    sa_ptr->est             = 1;
+    sa_ptr->ast             = 1;
+    sa_ptr->ecs             = CRYPTO_CIPHER_AES256_GCM;
+    sa_ptr->ekid            = 130;
+    sa_ptr->shivf_len       = 12;
+    sa_ptr->iv_len          = 12;
+    sa_ptr->shsnf_len       = 0;
+    sa_ptr->arsn_len        = 0;
+    sa_ptr->stmacf_len      = 16;
+    sa_ptr->abm_len         = ABM_SIZE;
+    sa_ptr->gvcid_blk.vcid  = 0;
+    sa_ptr->gvcid_blk.mapid = 0;
+
+    uint8_t transmit_iv[MAX_IV_LEN] = {0};
+    uint8_t receiver_iv[MAX_IV_LEN] = {0};
+    transmit_iv[sa_ptr->iv_len - 1] = 0x4C;
+    receiver_iv[sa_ptr->iv_len - 1] = 0x4B;
+    memcpy(sa_ptr->iv, transmit_iv, sa_ptr->iv_len);
+
+    char    *raw_frame_h = "20030015000080d2c70008197f0b00310000b1fe3128";
+    uint8_t *raw_frame   = NULL;
+    int      raw_frame_len;
+    hex_conversion(raw_frame_h, (char **)&raw_frame, &raw_frame_len);
+
+    uint8_t *secured_frame     = NULL;
+    uint16_t secured_frame_len = 0;
+    status                     = Crypto_TC_ApplySecurity(raw_frame, raw_frame_len, &secured_frame, &secured_frame_len);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    const size_t iv_offset = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN;
+    ASSERT_EQ(0, memcmp(secured_frame + iv_offset, transmit_iv, sa_ptr->shivf_len));
+
+    // Model the receiving side, which has accepted the immediately preceding IV.
+    memcpy(sa_ptr->iv, receiver_iv, sa_ptr->iv_len);
+
+    TC_t *processed_frame = malloc(sizeof(uint8_t) * TC_SIZE);
+    memset(processed_frame, 0, sizeof(uint8_t) * TC_SIZE);
+    int ingest_len = secured_frame_len;
+    status         = Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame);
+
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, memcmp(sa_ptr->iv, transmit_iv, sa_ptr->iv_len));
+    const int expected_pdu_len = raw_frame_len - TC_FRAME_HEADER_SIZE - TC_SEGMENT_HDR_SIZE - FECF_SIZE;
+    ASSERT_EQ(expected_pdu_len, processed_frame->tc_pdu_len);
+    ASSERT_EQ(0, memcmp(processed_frame->tc_pdu, raw_frame + TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE,
+                        processed_frame->tc_pdu_len));
+
+    /* A rejected replay must not leave the previously decrypted PDU visible. */
+    ingest_len = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    ASSERT_EQ(0, processed_frame->tc_pdu_len);
+    for (size_t i = 0; i < sizeof(processed_frame->tc_pdu); ++i)
+        ASSERT_EQ(0, processed_frame->tc_pdu[i]);
+
+    /* Disable only the FECF check so a corrupted tag reaches the backend. */
+    crypto_config_tc.crypto_check_fecf = TC_CHECK_FECF_FALSE;
+    memcpy(sa_ptr->iv, receiver_iv, sa_ptr->iv_len);
+    secured_frame[secured_frame_len - FECF_SIZE - 1] ^= 1;
+    ingest_len = secured_frame_len;
+    ASSERT_NE(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    ASSERT_EQ(0, processed_frame->tc_pdu_len);
+    for (size_t i = 0; i < sizeof(processed_frame->tc_pdu); ++i)
+        ASSERT_EQ(0, processed_frame->tc_pdu[i]);
+    secured_frame[secured_frame_len - FECF_SIZE - 1] ^= 1;
+
+    /* Repeated post-AAD key failures exercise cleanup under LeakSanitizer. */
+    crypto_key_t *key = key_if->get_key(sa_ptr->ekid);
+    key->key_state    = KEY_PREACTIVE;
+    for (int i = 0; i < 32; ++i)
+    {
+        ingest_len = secured_frame_len;
+        ASSERT_NE(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    }
+    key->key_state = KEY_ACTIVE;
+
+    tc_gvcid_managed_parameters_array[0].max_frame_size = secured_frame_len - 1;
+    ingest_len                                          = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_ERR_TC_FRAME_SIZE_EXCEEDS_MANAGED_PARAM_MAX_LIMIT,
+              Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+    tc_gvcid_managed_parameters_array[0].max_frame_size = secured_frame_len;
+    ingest_len                                          = secured_frame_len;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TC_ProcessSecurity(secured_frame, &ingest_len, processed_frame));
+
+    free(processed_frame);
+    free(secured_frame);
+    free(raw_frame);
+    Crypto_Shutdown();
 }
 
 /**
@@ -1598,11 +1719,12 @@ UTEST(TC_PROCESS, IV_REUSE)
 
     hex_conversion(test_frame_pt_h, (char **)&test_frame_pt_b, &test_frame_pt_len);
 
-    status = Crypto_TC_ProcessSecurity(test_frame_pt_b, &test_frame_pt_len, tc_sdls_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    uint8_t original_iv[MAX_IV_LEN];
+    memcpy(original_iv, sa_ptr->iv, sizeof(original_iv));
 
     status = Crypto_TC_ProcessSecurity(test_frame_pt_b, &test_frame_pt_len, tc_sdls_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION, status);
+    ASSERT_EQ(0, memcmp(original_iv, sa_ptr->iv, sizeof(original_iv)));
 
     Crypto_Shutdown();
     free(tc_sdls_processed_frame);
@@ -1771,11 +1893,12 @@ UTEST(TC_PROCESS, GCM_IV_NO_SHSNF)
     // Convert input test frame
     hex_conversion(test_frame_pt_h, (char **)&test_frame_pt_b, &test_frame_pt_len);
 
-    status = Crypto_TC_ProcessSecurity(test_frame_pt_b, &test_frame_pt_len, tc_sdls_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    uint8_t original_iv[MAX_IV_LEN];
+    memcpy(original_iv, test_association->iv, sizeof(original_iv));
 
     status = Crypto_TC_ProcessSecurity(test_frame_pt_b, &test_frame_pt_len, tc_sdls_processed_frame);
-    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION, status);
+    ASSERT_EQ(0, memcmp(original_iv, test_association->iv, sizeof(original_iv)));
 
     free(test_frame_pt_b);
     free(tc_sdls_processed_frame);

@@ -10,5 +10,9 @@ SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 source $SCRIPT_DIR/env.sh
 
 rm $BASE_DIR/CMakeCache.txt
-#                                           should be -DCRYPTO_WOLFSSL=1 but segfaults
+
+mkdir $BASE_DIR/build
+cd $BASE_DIR/build
+
+#                                           should be -DCRYPTO_WOLFSSL=1 but segfaults due to unit tests using libgcrypt
 cmake $BASE_DIR -DCODECOV=1 -DDEBUG=1 -DMC_INTERNAL=1 -DCRYPTO_LIBGCRYPT=1 -DKEY_INTERNAL=1 -DTEST=1 -DSA_FILE=1 -DSA_INTERNAL=1 && make && make test

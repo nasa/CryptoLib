@@ -18,8 +18,6 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(crypto C)
 
-#set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
-
 #
 # CUSTOM PATH Definiton
 #
@@ -184,12 +182,8 @@ elseif(NOT DEFINED CFE_SYSTEM_PSPNAME)
     set(CMAKE_INSTALL_PREFIX ${PROJECT_SOURCE_DIR}/install)
 endif()
 
-# if(TEST_ENC)
-#     # Can't run an additional set of tests without `TEST` enabled
-#     set(TEST ON)
-# endif()
-
 if(TEST)
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
     include(CTest)
     enable_testing()
 endif()

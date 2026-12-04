@@ -78,11 +78,20 @@ if(SA_FILE)
             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
 endif()
 
+if(CRYPTO_WOLFSSL)
+    add_test(NAME UT_WOLF_TAG_BOUNDS
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_wolf_tag_bounds
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
 # add_test(NAME UT_MARIADB
 #          COMMAND ${PROJECT_BINARY_DIR}/bin/ut_mariadb
 #          WORKING_DIRECTORY ${PROJECT_TEST_DIR})
 
 if((KMC_MDB_DB OR KMC_MDB_RH))
+    add_test(NAME UT_KMC_RESPONSE_BOUNDS
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_kmc_response_bounds
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
     add_test(NAME UT_TC_KMC
              COMMAND ${PROJECT_BINARY_DIR}/bin/ut_tc_kmc
              WORKING_DIRECTORY ${PROJECT_TEST_DIR})
@@ -149,10 +158,17 @@ file( GLOB UNIT_FILES unit/*.c)
 foreach(SOURCE_PATH ${UNIT_FILES})
     get_filename_component(EXECUTABLE_NAME ${SOURCE_PATH} NAME_WE)
 
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds" AND NOT CRYPTO_WOLFSSL)
+        continue()
+    endif()
+
     # if((NOT TEST_ENC) AND ${EXECUTABLE_NAME} STREQUAL et_dt_validation)
     #     continue()
     # else()
     add_executable(${EXECUTABLE_NAME} ${SOURCE_PATH}) 
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds")
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_WOLFSSL)
+    endif()
     target_sources(${EXECUTABLE_NAME} PRIVATE core/shared_util.c)
     target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto pthread)
     # endif()

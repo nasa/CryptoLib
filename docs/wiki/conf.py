@@ -7,9 +7,9 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'CryptoLib'
-copyright = '2025, NASA-JSTAR'
+copyright = '2026, NASA-JSTAR'
 author = 'JSTAR'
-release = '01/08/2025'
+release = '12/03/2026'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

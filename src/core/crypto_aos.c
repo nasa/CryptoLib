@@ -82,23 +82,28 @@ uint32_t Crypto_AOS_Calculate_Padding(uint32_t cipher, uint16_t data_len)
  **/
 int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 {
-    int32_t                status  = CRYPTO_LIB_SUCCESS;
-    int                    mac_loc = 0;
-    uint8_t                aad[1786];
-    uint16_t               aad_len = 0;
-    int                    i       = 0;
-    uint16_t               data_loc;
-    uint16_t               idx             = 0;
-    uint8_t                sa_service_type = -1;
-    uint16_t               pdu_len         = -1;
-    uint32_t               pkcs_padding    = 0;
-    uint16_t               new_fecf        = 0x0000;
-    uint8_t                ecs_is_aead_algorithm;
-    SecurityAssociation_t *sa_ptr      = NULL;
-    uint8_t                tfvn        = 0;
-    uint16_t               scid        = 0;
-    uint16_t               vcid        = 0;
-    uint16_t               cbc_padding = 0;
+    return Crypto_AOS_ApplySecurity_WithCapacity(pTfBuffer, len_ingest, len_ingest);
+}
+
+int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
+{
+    int32_t                       status  = CRYPTO_LIB_SUCCESS;
+    int                           mac_loc = 0;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len = 0;
+    int                           i       = 0;
+    uint16_t                      data_loc;
+    uint16_t                      idx             = 0;
+    uint8_t                       sa_service_type = -1;
+    uint16_t                      pdu_len         = -1;
+    uint32_t                      pkcs_padding    = 0;
+    uint16_t                      new_fecf        = 0x0000;
+    uint8_t                       ecs_is_aead_algorithm;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
+    uint8_t                       tfvn                    = 0;
+    uint16_t                      scid                    = 0;
+    uint16_t                      vcid                    = 0;
+    uint16_t                      cbc_padding             = 0;
 
     // Prevent set but unused error
     cbc_padding = cbc_padding;
@@ -312,6 +317,12 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         return status;
     }
 
+    status = Crypto_check_buffer_capacity(buffer_capacity, aos_current_managed_parameters_struct.max_frame_size);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return status;
+    }
+
 #ifdef AOS_DEBUG
     switch (sa_service_type)
     {
@@ -469,16 +480,6 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
             idx++;
         }
         pkcs_padding = padding_length;
-    }
-
-    status = Crypto_check_buffer_size(pTfBuffer, aos_current_managed_parameters_struct.max_frame_size);
-    if (status != CRYPTO_LIB_SUCCESS)
-    {
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
-        return status;
     }
 
     /**
@@ -921,10 +922,6 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 #endif
 
     status = sa_if->sa_save_sa(sa_ptr);
-    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_AOS_ApplySecurity END -----\n" RESET);
@@ -1042,20 +1039,20 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                                    uint16_t *p_decrypted_length)
 {
     // Local Variables
-    int32_t                status = CRYPTO_LIB_SUCCESS;
-    uint8_t                aad[1786];
-    uint16_t               aad_len  = 0;
-    uint16_t               byte_idx = 0;
-    uint8_t                ecs_is_aead_algorithm;
-    uint32_t               encryption_cipher = 0;
-    uint8_t                iv_loc            = 0;
-    int                    mac_loc           = 0;
-    uint16_t               pdu_len           = 1;
-    uint8_t               *p_new_dec_frame   = NULL;
-    SecurityAssociation_t *sa_ptr            = NULL;
-    uint8_t                sa_service_type   = -1;
-    uint16_t               spi               = -1;
-    uint8_t                aos_hdr_len       = 6;
+    int32_t                       status = CRYPTO_LIB_SUCCESS;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len  = 0;
+    uint16_t                      byte_idx = 0;
+    uint8_t                       ecs_is_aead_algorithm;
+    uint32_t                      encryption_cipher       = 0;
+    uint8_t                       iv_loc                  = 0;
+    int                           mac_loc                 = 0;
+    uint16_t                      pdu_len                 = 1;
+    uint8_t                      *p_new_dec_frame         = NULL;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
+    uint8_t                       sa_service_type         = -1;
+    uint16_t                      spi                     = -1;
+    uint8_t                       aos_hdr_len             = 6;
 
     if (len_ingest < AOS_BASE_PRIMARYHEADER_SIZE)
     {
@@ -1222,10 +1219,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     if (status != CRYPTO_LIB_SUCCESS)
     {
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1235,10 +1228,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         // currently only null IV/ARSN with KMCCRYPTO
         status = CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1293,10 +1282,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #endif
         status = CRYPTO_LIB_ERROR;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1329,10 +1314,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     {
         status = CRYPTO_LIB_ERR_NO_ECS_SET_FOR_ENCRYPTION_MODE;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1358,10 +1339,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     {
         status = CRYPTO_LIB_ERR_AOS_FL_LT_MAX_FRAME_SIZE;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1387,10 +1364,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
             {
                 status = CRYPTO_LIB_ERR_INVALID_FECF;
                 mc_if->mc_log(status);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
             // Valid FECF, zero out the field
@@ -1413,10 +1386,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #endif
         status = CRYPTO_LIB_ERR_TC_ENUM_USED_FOR_AOS_CONFIG;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1429,10 +1398,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #endif
         status = CRYPTO_LIB_ERROR;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1487,10 +1452,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #endif
         status = CRYPTO_LIB_ERR_PARSED_PADDING;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         free(p_new_dec_frame);
         return status;
     }
@@ -1577,6 +1538,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     status = Crypto_AOS_Nontransmitted_IV_Increment(sa_ptr, pp_processed_frame);
     if (status != CRYPTO_LIB_SUCCESS)
     {
+        free(p_new_dec_frame);
         return status;
     }
 
@@ -1588,6 +1550,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     status = Crypto_AOS_Nontransmitted_SN_Increment(sa_ptr, pp_processed_frame);
     if (status != CRYPTO_LIB_SUCCESS)
     {
+        free(p_new_dec_frame);
         return status;
     }
 
@@ -1605,10 +1568,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
                 free(p_new_dec_frame);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
             if (ekp->key_state != KEY_ACTIVE)
@@ -1616,10 +1575,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
                 free(p_new_dec_frame);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
         }
@@ -1634,10 +1589,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
                 free(p_new_dec_frame);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
             if (akp->key_state != KEY_ACTIVE)
@@ -1645,10 +1596,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
                 free(p_new_dec_frame);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
         }
@@ -1685,10 +1632,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                    aad_len);
 #endif
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
 
@@ -1712,10 +1655,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         printf(KRED "Error: SA Not Operational \n" RESET);
 #endif
         free(p_new_dec_frame); // Add cleanup
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL;
     }
 
@@ -1792,10 +1731,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         {
             free(p_new_dec_frame); // Add cleanup
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
     }
@@ -1827,10 +1762,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
             {
                 free(p_new_dec_frame); // Add cleanup
                 mc_if->mc_log(status);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
         }
@@ -1844,10 +1775,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                     free(p_new_dec_frame); // Add cleanup
                     status = CRYPTO_LIB_ERR_KEY_LENGTH_ERROR;
                     mc_if->mc_log(status);
-                    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                    {
-                        free(sa_ptr);
-                    }
                     return status;
                 }
             }
@@ -1869,10 +1796,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
             {
                 free(p_new_dec_frame); // Add cleanup
                 mc_if->mc_log(status);
-                if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-                {
-                    free(sa_ptr);
-                }
                 return status;
             }
         }
@@ -2018,10 +1941,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         pp_processed_frame->aos_sec_trailer.fecf = (uint16_t)(p_ingest[len_ingest - 2] << 8) | p_ingest[len_ingest - 1];
     }
     free(p_new_dec_frame);
-    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_AOS_ProcessSecurity END -----\n" RESET);
