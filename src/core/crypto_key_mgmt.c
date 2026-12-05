@@ -78,17 +78,7 @@ int32_t Crypto_Key_OTAR(void)
     if (packet.mkid >= MKID_MAX)
     {
         report.af = 1;
-        if (log_summary.rs > 0)
-        {
-            Crypto_increment((uint8_t *)&log_summary.num_se, 4);
-            log_summary.rs--;
-            mc_log.blk[log_count].emt      = MKID_INVALID_EID;
-            mc_log.blk[log_count].emv[0]   = 0x4E;
-            mc_log.blk[log_count].emv[1]   = 0x41;
-            mc_log.blk[log_count].emv[2]   = 0x53;
-            mc_log.blk[log_count].emv[3]   = 0x41;
-            mc_log.blk[log_count++].em_len = 4;
-        }
+        Crypto_Log_Event(MKID_INVALID_EID);
 #ifdef DEBUG
         printf(KRED "Error: MKID is not valid! \n" RESET);
 #endif
@@ -165,17 +155,7 @@ int32_t Crypto_Key_OTAR(void)
         if (packet.EKB[x].ekid < MKID_MAX)
         {
             report.af = 1;
-            if (log_summary.rs > 0)
-            {
-                Crypto_increment((uint8_t *)&log_summary.num_se, 4);
-                log_summary.rs--;
-                mc_log.blk[log_count].emt      = OTAR_MK_ERR_EID;
-                mc_log.blk[log_count].emv[0]   = 0x4E; // N
-                mc_log.blk[log_count].emv[1]   = 0x41; // A
-                mc_log.blk[log_count].emv[2]   = 0x53; // S
-                mc_log.blk[log_count].emv[3]   = 0x41; // A
-                mc_log.blk[log_count++].em_len = 4;
-            }
+            Crypto_Log_Event(OTAR_MK_ERR_EID);
 #ifdef DEBUG
             printf(KRED "Error: Cannot OTAR master key! \n" RESET);
 #endif
@@ -321,17 +301,7 @@ int32_t Crypto_Key_update(uint8_t state)
         if (packet.kblk[x].kid < MKID_MAX)
         {
             report.af = 1;
-            if (log_summary.rs > 0)
-            {
-                Crypto_increment((uint8_t *)&log_summary.num_se, 4);
-                log_summary.rs--;
-                mc_log.blk[log_count].emt      = MKID_STATE_ERR_EID;
-                mc_log.blk[log_count].emv[0]   = 0x4E;
-                mc_log.blk[log_count].emv[1]   = 0x41;
-                mc_log.blk[log_count].emv[2]   = 0x53;
-                mc_log.blk[log_count].emv[3]   = 0x41;
-                mc_log.blk[log_count++].em_len = 4;
-            }
+            Crypto_Log_Event(MKID_STATE_ERR_EID);
 #ifdef PDU_DEBUG
             printf(KRED "Error: MKID state cannot be changed! \n" RESET);
 #endif
@@ -350,17 +320,7 @@ int32_t Crypto_Key_update(uint8_t state)
         }
         else
         {
-            if (log_summary.rs > 0)
-            {
-                Crypto_increment((uint8_t *)&log_summary.num_se, 4);
-                log_summary.rs--;
-                mc_log.blk[log_count].emt      = KEY_TRANSITION_ERR_EID;
-                mc_log.blk[log_count].emv[0]   = 0x4E;
-                mc_log.blk[log_count].emv[1]   = 0x41;
-                mc_log.blk[log_count].emv[2]   = 0x53;
-                mc_log.blk[log_count].emv[3]   = 0x41;
-                mc_log.blk[log_count++].em_len = 4;
-            }
+            Crypto_Log_Event(KEY_TRANSITION_ERR_EID);
 #ifdef PDU_DEBUG
             printf(KRED "Error: Key %d cannot transition to desired state! \n" RESET, packet.kblk[x].kid);
 #endif

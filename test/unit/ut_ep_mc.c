@@ -496,4 +496,82 @@ UTEST(EP_MC, MC_ALARM_FLAG_RESET)
     free(buffer_ALARM_b);
 }
 
+UTEST(EP_MC, MC_LOG_FULL)
+{
+    remove("sa_save_file.bin");
+    // Setup & Initialize CryptoLib
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_TRUE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    TCGvcidManagedParameters_t TC_0_Managed_Parameters = {0, 0x0003, 0, TC_NO_FECF, TC_HAS_SEGMENT_HDRS, 25, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_0_Managed_Parameters);
+
+    int status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    uint8_t ingest = 0;
+
+    // Start from an empty log
+    status = Crypto_MC_erase(&ingest);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, log_count);
+    ASSERT_EQ(LOG_SIZE, log_summary.rs);
+
+    // OTAR PDU with one key block and a master key ID that is out of range
+    sdls_frame.tlv_pdu.hdr.pdu_len =
+        (SDLS_KEYID_LEN + SDLS_IV_LEN + SDLS_KEYID_LEN + SDLS_KEY_LEN + MAC_SIZE) * BYTE_LEN;
+    sdls_frame.tlv_pdu.data[0] = 0xFF;
+    sdls_frame.tlv_pdu.data[1] = 0xFF;
+
+    // Each rejected OTAR logs one event, send twice what the log can hold
+    for (int i = 0; i < LOG_SIZE * 2; i++)
+    {
+        status = Crypto_Key_OTAR();
+        ASSERT_EQ(CRYPTO_LIB_ERR_KEY_ID_ERROR, status);
+    }
+
+    // Log stops at capacity and the summary agrees with it
+    ASSERT_EQ(LOG_SIZE, log_count);
+    ASSERT_EQ(LOG_SIZE, log_summary.num_se);
+    ASSERT_EQ(0, log_summary.rs);
+
+    // Dump the full log
+    status = Crypto_MC_dump(&ingest);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    uint16_t reply_length = 0;
+    uint8_t  sdls_ep_reply_local[1024];
+    status = Crypto_Get_Sdls_Ep_Reply(&sdls_ep_reply_local[0], &reply_length);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    uint16_t hdr_len      = CCSDS_HDR_SIZE + ECSS_PUS_SIZE + SDLS_TLV_HDR_SIZE;
+    uint16_t expected_len = hdr_len + (LOG_SIZE * SDLS_MC_DUMP_RPLY_SIZE);
+    ASSERT_EQ(expected_len, reply_length);
+
+    // Packet length in the reply header must survive a full dump
+    uint16_t pkt_length = reply_length - 1;
+    uint8_t  pkt_len_hi = (pkt_length & 0xFF00) >> 8;
+    uint8_t  pkt_len_lo = (pkt_length & 0x00FF);
+    ASSERT_EQ(pkt_len_hi, sdls_ep_reply_local[4]);
+    ASSERT_EQ(pkt_len_lo, sdls_ep_reply_local[5]);
+
+    // Every entry must be present, first to last
+    for (int i = 0; i < LOG_SIZE; i++)
+    {
+        uint16_t idx = hdr_len + (i * SDLS_MC_DUMP_RPLY_SIZE);
+        ASSERT_EQ(MKID_INVALID_EID, sdls_ep_reply_local[idx]);
+        ASSERT_EQ(0x00, sdls_ep_reply_local[idx + 1]);
+        ASSERT_EQ(0x04, sdls_ep_reply_local[idx + 2]);
+        ASSERT_EQ(0x4E, sdls_ep_reply_local[idx + 3]);
+        ASSERT_EQ(0x41, sdls_ep_reply_local[idx + 4]);
+        ASSERT_EQ(0x53, sdls_ep_reply_local[idx + 5]);
+        ASSERT_EQ(0x41, sdls_ep_reply_local[idx + 6]);
+    }
+
+    Crypto_Shutdown();
+}
+
 UTEST_MAIN()
