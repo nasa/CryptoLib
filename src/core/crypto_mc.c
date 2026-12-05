@@ -115,9 +115,9 @@ int32_t Crypto_MC_dump(uint8_t *ingest)
 {
     if (ingest == NULL)
         return CRYPTO_LIB_ERROR;
-    uint8_t count = 0;
-    int     x;
-    int     y;
+    uint16_t count = 0;
+    int      x;
+    int      y;
 
     // Prepare for Reply
     sdls_frame.tlv_pdu.hdr.pdu_len = (SDLS_MC_DUMP_RPLY_SIZE * log_count) * BYTE_LEN;
