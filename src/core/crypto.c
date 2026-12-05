@@ -351,6 +351,33 @@ int32_t Crypto_window(uint8_t *actual, uint8_t *expected, int length, int window
 }
 
 /**
+ * @brief Function: Crypto_Log_Event
+ * Appends a security event to the monitoring and control log.
+ * The event is dropped when the log is full.
+ * @param emt: uint8_t
+ *
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.3 (Event Logging)
+ **/
+void Crypto_Log_Event(uint8_t emt)
+{
+    if (log_count >= LOG_SIZE || log_summary.rs == 0)
+    {
+        return;
+    }
+
+    mc_log.blk[log_count].emt    = emt;
+    mc_log.blk[log_count].em_len = 4;
+    mc_log.blk[log_count].emv[0] = 0x4E; // N
+    mc_log.blk[log_count].emv[1] = 0x41; // A
+    mc_log.blk[log_count].emv[2] = 0x53; // S
+    mc_log.blk[log_count].emv[3] = 0x41; // A
+    log_count++;
+
+    log_summary.num_se++;
+    log_summary.rs--;
+}
+
+/**
  * @brief Function: Crypto_Prep_Reply
  * Assumes that both the pkt_length and pdu_len are set properly
  * @param reply: uint8_t*
