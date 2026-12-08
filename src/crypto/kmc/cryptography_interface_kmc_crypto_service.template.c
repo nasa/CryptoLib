@@ -67,10 +67,8 @@ static int kmc_verified_result(const char *json, const jsmntok_t *tokens, int co
     int found = 0;
     for (int i = 1; i < count; ++i)
     {
-        if (tokens[i].type != JSMN_STRING ||
-            tokens[i].start <= tokens[0].start || tokens[i].end >= tokens[0].end ||
-            tokens[i].end - tokens[i].start != 6 ||
-            memcmp(json + tokens[i].start, "result", 6) != 0)
+        if (tokens[i].type != JSMN_STRING || tokens[i].start <= tokens[0].start || tokens[i].end >= tokens[0].end ||
+            tokens[i].end - tokens[i].start != 6 || memcmp(json + tokens[i].start, "result", 6) != 0)
             continue;
         int nested = 0;
         for (int parent = 1; parent < i; ++parent)

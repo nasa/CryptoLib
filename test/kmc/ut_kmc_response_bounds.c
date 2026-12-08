@@ -79,24 +79,22 @@ UTEST(KMC_RESPONSE_BOUNDS, FIELD_AND_COPY_BOUNDS)
 
 UTEST(KMC_RESPONSE_BOUNDS, VERIFICATION_REQUIRES_BOOLEAN_TRUE)
 {
-    const char *responses[] = {
-        "{\"status\":{\"httpCode\":200},\"result\":true}",
-        "{\"result\":true,\"status\":{\"httpCode\":200}}",
-        "{\"status\":{\"httpCode\":200}}",
-        "{\"status\":{\"httpCode\":200},\"result\":false}",
-        "{\"status\":{\"httpCode\":200},\"result\":\"true\"}",
-        "{\"status\":{\"httpCode\":200},\"result\":null}",
-        "{\"status\":{\"httpCode\":200},\"result\":{}}",
-        "{\"status\":{\"httpCode\":200,\"result\":true}}",
-        "{\"result\":true,\"result\":true}",
-        "{\"result\":{},\"result\":true}",
-        "{\"result\":true,\"result\":}",
-        "{\"result\":}"
-    };
+    const char *responses[] = {"{\"status\":{\"httpCode\":200},\"result\":true}",
+                               "{\"result\":true,\"status\":{\"httpCode\":200}}",
+                               "{\"status\":{\"httpCode\":200}}",
+                               "{\"status\":{\"httpCode\":200},\"result\":false}",
+                               "{\"status\":{\"httpCode\":200},\"result\":\"true\"}",
+                               "{\"status\":{\"httpCode\":200},\"result\":null}",
+                               "{\"status\":{\"httpCode\":200},\"result\":{}}",
+                               "{\"status\":{\"httpCode\":200,\"result\":true}}",
+                               "{\"result\":true,\"result\":true}",
+                               "{\"result\":{},\"result\":true}",
+                               "{\"result\":true,\"result\":}",
+                               "{\"result\":}"};
     for (size_t n = 0; n < sizeof(responses) / sizeof(responses[0]); ++n)
     {
         jsmn_parser parser;
-        jsmntok_t tokens[64];
+        jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, responses[n], strlen(responses[n]), tokens, 64);
         ASSERT_TRUE(kmc_valid_response(tokens, count));

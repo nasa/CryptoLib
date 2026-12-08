@@ -343,8 +343,8 @@ int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_i
 
     /* Prove the full layout fits before FHEC, SPI, IV, or ARSN writes.
      * Widen before adding the configurable insert zone to avoid wraparound. */
-    uint32_t layout_size = (uint32_t)AOS_BASE_PRIMARYHEADER_SIZE + SPI_LEN + sa_ptr->shivf_len +
-                           sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len;
+    uint32_t layout_size = (uint32_t)AOS_BASE_PRIMARYHEADER_SIZE + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len +
+                           sa_ptr->shplf_len + sa_ptr->stmacf_len;
     if (aos_current_managed_parameters_struct.aos_has_fhec == AOS_HAS_FHEC)
         layout_size += FHECF_SIZE;
     if (aos_current_managed_parameters_struct.aos_has_iz == AOS_HAS_IZ)
