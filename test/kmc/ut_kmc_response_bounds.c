@@ -104,19 +104,17 @@ UTEST(KMC_RESPONSE_BOUNDS, VERIFICATION_REQUIRES_BOOLEAN_TRUE)
 
 UTEST(KMC_RESPONSE_BOUNDS, DUPLICATE_FIELDS_REJECTED_BEFORE_ALLOCATION)
 {
-    const char *responses[] = {
-        "{\"metadata\":\"ok\",\"base64ciphertext\":\"AA==\"}",
-        "{\"base64cleartext\":\"AA==\",\"status\":{\"httpCode\":200}}",
-        "{\"metadata\":\"first\",\"metadata\":\"second\"}",
-        "{\"base64ciphertext\":\"AA==\",\"base64ciphertext\":\"AA==\"}",
-        "{\"base64cleartext\":\"AA==\",\"base64cleartext\":\"AA==\"}",
-        "{\"result\":true,\"result\":false}",
-        "{\"status\":{\"httpCode\":200},\"httpCode\":200}"
-    };
+    const char *responses[] = {"{\"metadata\":\"ok\",\"base64ciphertext\":\"AA==\"}",
+                               "{\"base64cleartext\":\"AA==\",\"status\":{\"httpCode\":200}}",
+                               "{\"metadata\":\"first\",\"metadata\":\"second\"}",
+                               "{\"base64ciphertext\":\"AA==\",\"base64ciphertext\":\"AA==\"}",
+                               "{\"base64cleartext\":\"AA==\",\"base64cleartext\":\"AA==\"}",
+                               "{\"result\":true,\"result\":false}",
+                               "{\"status\":{\"httpCode\":200},\"httpCode\":200}"};
     for (size_t n = 0; n < sizeof(responses) / sizeof(responses[0]); ++n)
     {
         jsmn_parser parser;
-        jsmntok_t tokens[64];
+        jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, responses[n], strlen(responses[n]), tokens, 64);
         ASSERT_TRUE(count > 0);
