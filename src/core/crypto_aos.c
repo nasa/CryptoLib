@@ -341,6 +341,21 @@ int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_i
     }
 #endif
 
+    /* Prove the full layout fits before FHEC, SPI, IV, or ARSN writes.
+     * Widen before adding the configurable insert zone to avoid wraparound. */
+    uint32_t layout_size = (uint32_t)AOS_BASE_PRIMARYHEADER_SIZE + SPI_LEN + sa_ptr->shivf_len +
+                           sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len;
+    if (aos_current_managed_parameters_struct.aos_has_fhec == AOS_HAS_FHEC)
+        layout_size += FHECF_SIZE;
+    if (aos_current_managed_parameters_struct.aos_has_iz == AOS_HAS_IZ)
+        layout_size += aos_current_managed_parameters_struct.aos_iz_len;
+    if (aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
+        layout_size += OCF_SIZE;
+    if (aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF)
+        layout_size += FECF_SIZE;
+    if (layout_size > len_ingest || layout_size > buffer_capacity)
+        return CRYPTO_LIB_ERR_AOS_FRAME_LENGTH_UNDERFLOW;
+
     // Increment to end of mandatory 6 byte AOS Pri Hdr
     idx = 6;
 
@@ -1806,6 +1821,12 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     {
         memcpy(p_new_dec_frame + byte_idx, &(p_ingest[byte_idx]), pdu_len);
         // byte_idx += pdu_len; // byte_idx no longer read
+    }
+
+    if (padding > pdu_len)
+    {
+        free(p_new_dec_frame);
+        return CRYPTO_LIB_ERR_PARSED_PADDING;
     }
 
     // Now that MAC has been verified, check IV & ARSN if applicable

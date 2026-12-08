@@ -62,6 +62,39 @@ static int kmc_response_field(const char *json, const jsmntok_t *t, int count, i
     return 1;
 }
 
+static int kmc_verified_result(const char *json, const jsmntok_t *tokens, int count)
+{
+    int found = 0;
+    for (int i = 1; i < count; ++i)
+    {
+        if (tokens[i].type != JSMN_STRING ||
+            tokens[i].start <= tokens[0].start || tokens[i].end >= tokens[0].end ||
+            tokens[i].end - tokens[i].start != 6 ||
+            memcmp(json + tokens[i].start, "result", 6) != 0)
+            continue;
+        int nested = 0;
+        for (int parent = 1; parent < i; ++parent)
+            if ((tokens[parent].type == JSMN_OBJECT || tokens[parent].type == JSMN_ARRAY) &&
+                tokens[parent].start < tokens[i].start && tokens[parent].end > tokens[i].end)
+                nested = 1;
+        if (nested)
+            continue;
+        /* A string value named result is not a key. jsmn can also accept a
+         * dangling key, so inspect the colon before requiring its value. */
+        int after_key = tokens[i].end + 1;
+        while (json[after_key] == ' ' || json[after_key] == '\t' || json[after_key] == '\r' || json[after_key] == '\n')
+            ++after_key;
+        if (json[after_key] != ':')
+            continue;
+        if (found || i + 1 >= count || tokens[i].size != 1 || tokens[i + 1].end >= tokens[0].end ||
+            tokens[i + 1].type != JSMN_PRIMITIVE || tokens[i + 1].end - tokens[i + 1].start != 4 ||
+            memcmp(json + tokens[i + 1].start, "true", 4) != 0)
+            return 0;
+        found = 1;
+    }
+    return found;
+}
+
 static int kmc_copy_metadata(char *dest, size_t capacity, const char *line)
 {
     size_t length = strlen(line);
@@ -1173,6 +1206,7 @@ static int32_t cryptography_authenticate(uint8_t *data_out, size_t len_data_out,
     size_t   icv_decoded_len     = 0;
     if (base64urlDecode(icv_base64, icv_encoded_len, icv_decoded, decoded_buffer_size, &icv_decoded_len) != 0)
     {
+        free(chunk_read);
         memory_write_destroy(chunk_write);
         free(icv_decoded);
         free(icv_base64);
@@ -1345,6 +1379,14 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
         free(chunk_read);
         memory_write_destroy(chunk_write);
         return status;
+    }
+
+    if (!kmc_verified_result(chunk_write->response, t, parse_result))
+    {
+        free(auth_uri);
+        free(chunk_read);
+        memory_write_destroy(chunk_write);
+        return CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_MAC_VALIDATION_ERROR;
     }
 
     int     json_idx          = 0;

@@ -1,9 +1,9 @@
 /* Local KMC response tests: no service or credentials required. */
 #define http_headers_list test_http_headers_list
 #include "../../src/crypto/kmc/cryptography_interface_kmc_crypto_service.template.c"
-#include <assert.h>
+#include "utest.h"
 
-int main(void)
+UTEST(KMC_RESPONSE_BOUNDS, FIELD_AND_COPY_BOUNDS)
 {
     const char *responses[] = {"[\"metadata\"]", "{\"metadata\":\"ok\",\"httpCode\":200}",
                                "{\"extension\":{\"metadata\":\"nested\"},\"httpCode\":200}",
@@ -14,13 +14,13 @@ int main(void)
         jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, responses[n], strlen(responses[n]), tokens, 64);
-        assert(count > 0);
-        assert(kmc_valid_response(tokens, count) == (n != 0));
-        assert(!kmc_response_field(responses[n], tokens, count, count - 1));
+        ASSERT_TRUE(count > 0);
+        ASSERT_TRUE(kmc_valid_response(tokens, count) == (n != 0));
+        ASSERT_TRUE(!kmc_response_field(responses[n], tokens, count, count - 1));
         if (n == 1)
-            assert(kmc_response_field(responses[n], tokens, count, 1));
+            ASSERT_TRUE(kmc_response_field(responses[n], tokens, count, 1));
         if (n == 2)
-            assert(!kmc_response_field(responses[n], tokens, count, 3));
+            ASSERT_TRUE(!kmc_response_field(responses[n], tokens, count, 3));
     }
     /* Real KMC responses place httpCode under status, while result stays at
      * the root. Unrelated nested httpCode/result lookalikes must be ignored. */
@@ -36,7 +36,7 @@ int main(void)
         const char *json = status_responses[n];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, json, strlen(json), tokens, 64);
-        assert(kmc_valid_response(tokens, count));
+        ASSERT_TRUE(kmc_valid_response(tokens, count));
         int found_status = 0, found_result = 0;
         for (int i = 1; i < count; ++i)
         {
@@ -47,8 +47,8 @@ int main(void)
             if (jsoneq(json, &tokens[i], "result") == 0)
                 found_result++;
         }
-        assert(found_status == (n < 2));
-        assert(found_result == (n < 2));
+        ASSERT_TRUE(found_status == (n < 2));
+        ASSERT_TRUE(found_result == (n < 2));
     }
     char segment[257];
     {
@@ -57,23 +57,51 @@ int main(void)
         jsmntok_t   tokens[64];
         jsmn_init(&parser);
         int count = jsmn_parse(&parser, multiple_roots, strlen(multiple_roots), tokens, 64);
-        assert(count > 0);
+        ASSERT_TRUE(count > 0);
         for (int i = 1; i < count; ++i)
-            assert(!kmc_response_field(multiple_roots, tokens, count, i));
+            ASSERT_TRUE(!kmc_response_field(multiple_roots, tokens, count, i));
     }
     char destination[256];
     memset(segment, 'A', sizeof(segment));
     segment[256] = 0;
-    assert(!kmc_copy_metadata(destination, sizeof(destination), segment));
+    ASSERT_TRUE(!kmc_copy_metadata(destination, sizeof(destination), segment));
     segment[255] = 0;
-    assert(kmc_copy_metadata(destination, sizeof(destination), segment));
-    assert(destination[255] == 0);
+    ASSERT_TRUE(kmc_copy_metadata(destination, sizeof(destination), segment));
+    ASSERT_TRUE(destination[255] == 0);
     uint8_t decoded[16] = {1};
     uint8_t mac[16]     = {0};
-    assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 0));
-    assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 15));
-    assert(!kmc_copy_icv(mac, sizeof(mac), decoded, 17));
-    assert(kmc_copy_icv(mac, sizeof(mac), decoded, 16));
-    assert(mac[0] == 1);
-    return 0;
+    ASSERT_TRUE(!kmc_copy_icv(mac, sizeof(mac), decoded, 0));
+    ASSERT_TRUE(!kmc_copy_icv(mac, sizeof(mac), decoded, 15));
+    ASSERT_TRUE(!kmc_copy_icv(mac, sizeof(mac), decoded, 17));
+    ASSERT_TRUE(kmc_copy_icv(mac, sizeof(mac), decoded, 16));
+    ASSERT_TRUE(mac[0] == 1);
 }
+
+UTEST(KMC_RESPONSE_BOUNDS, VERIFICATION_REQUIRES_BOOLEAN_TRUE)
+{
+    const char *responses[] = {
+        "{\"status\":{\"httpCode\":200},\"result\":true}",
+        "{\"result\":true,\"status\":{\"httpCode\":200}}",
+        "{\"status\":{\"httpCode\":200}}",
+        "{\"status\":{\"httpCode\":200},\"result\":false}",
+        "{\"status\":{\"httpCode\":200},\"result\":\"true\"}",
+        "{\"status\":{\"httpCode\":200},\"result\":null}",
+        "{\"status\":{\"httpCode\":200},\"result\":{}}",
+        "{\"status\":{\"httpCode\":200,\"result\":true}}",
+        "{\"result\":true,\"result\":true}",
+        "{\"result\":{},\"result\":true}",
+        "{\"result\":true,\"result\":}",
+        "{\"result\":}"
+    };
+    for (size_t n = 0; n < sizeof(responses) / sizeof(responses[0]); ++n)
+    {
+        jsmn_parser parser;
+        jsmntok_t tokens[64];
+        jsmn_init(&parser);
+        int count = jsmn_parse(&parser, responses[n], strlen(responses[n]), tokens, 64);
+        ASSERT_TRUE(kmc_valid_response(tokens, count));
+        ASSERT_EQ((int)(n < 2), kmc_verified_result(responses[n], tokens, count));
+    }
+}
+
+UTEST_MAIN();

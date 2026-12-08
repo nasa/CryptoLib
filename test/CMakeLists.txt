@@ -17,6 +17,10 @@
 
 set(PROJECT_TEST_DIR ${CMAKE_BINARY_DIR})
 
+add_test(NAME UT_FRAME_BOUNDS
+         COMMAND ${PROJECT_BINARY_DIR}/bin/ut_frame_bounds
+         WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+
 # add_test(NAME Process_Security
 #          COMMAND ${PROJECT_BINARY_DIR}/bin/process_security tc ${PROJECT_TEST_DIR}/data/tc4.1.dat
 #          WORKING_DIRECTORY ${PROJECT_TEST_DIR})

@@ -1834,6 +1834,12 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
         return status;
     }
 
+    if (sa_ptr->shplf_len > 0 && pp_processed_frame->tm_sec_header.pad > pdu_len)
+    {
+        free(p_new_dec_frame);
+        return CRYPTO_LIB_ERR_PARSED_PADDING;
+    }
+
     // Now that MAC has been verified, check IV & ARSN if applicable
     status = Crypto_TM_Check_IV_ARSN(sa_ptr, pp_processed_frame);
     if (status != CRYPTO_LIB_SUCCESS)
