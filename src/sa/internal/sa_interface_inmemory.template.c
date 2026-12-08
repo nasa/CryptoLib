@@ -219,7 +219,11 @@ int32_t sa_perform_save(SecurityAssociation_t *sa_ptr)
 #endif
         }
     }
-    fclose(sa_save_file);
+    
+    if (sa_save_file != NULL)
+    {
+        fclose(sa_save_file);
+    }
 
     return status;
 }
