@@ -1,10 +1,10 @@
 #include "crypto.h"
 #include "utest.h"
 
-#define KEY_PATH "ut_key_file_key.pem"
+#define KEY_PATH    "ut_key_file_key.pem"
 #define SECOND_PATH "ut_key_file_second.pem"
-#define BEGIN_KEY "-----BEGIN CRYPTOLIB SYMMETRIC KEY-----\n"
-#define END_KEY "\n-----END CRYPTOLIB SYMMETRIC KEY-----\n"
+#define BEGIN_KEY   "-----BEGIN CRYPTOLIB SYMMETRIC KEY-----\n"
+#define END_KEY     "\n-----END CRYPTOLIB SYMMETRIC KEY-----\n"
 static const char valid_key[] = BEGIN_KEY "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" END_KEY;
 
 static int write_file(const char *path, const char *data, size_t size)
@@ -13,7 +13,7 @@ static int write_file(const char *path, const char *data, size_t size)
     if (file == NULL)
         return -1;
     size_t written = fwrite(data, 1, size, file);
-    int closed = fclose(file);
+    int    closed  = fclose(file);
     return written == size && closed == 0 ? 0 : -1;
 }
 
@@ -68,7 +68,7 @@ UTEST(KEY_FILE, LOAD_LOOKUP_AND_SHUTDOWN)
 static void check_configuration(int *utest_result)
 {
     KeyInterface interface = get_key_interface_file();
-    char long_path[KEY_FILE_PATH_MAX + 1];
+    char         long_path[KEY_FILE_PATH_MAX + 1];
     memset(long_path, 'x', sizeof(long_path));
     long_path[KEY_FILE_PATH_MAX] = '\0';
     ASSERT_EQ(CRYPTO_LIB_ERR_KEY_FILE_CONFIG, interface->key_init());
@@ -112,16 +112,21 @@ UTEST(KEY_FILE, PARTIAL_LOAD_FAILURE_AND_RETRY)
 
 static void check_bad_files(int *utest_result)
 {
-    static const char *bad[] = {
-        "", "-----BEGIN PRIVATE KEY-----\nAQ==\n-----END PRIVATE KEY-----\n",
-        BEGIN_KEY "" END_KEY, BEGIN_KEY "AQ==", BEGIN_KEY "AQ?=" END_KEY,
-        BEGIN_KEY "=Q==" END_KEY, BEGIN_KEY "AQ=A" END_KEY, BEGIN_KEY "AQ=" END_KEY,
-        BEGIN_KEY "AB==" END_KEY, BEGIN_KEY "AQJ=" END_KEY,
-        BEGIN_KEY "AQ==AQ==" END_KEY, BEGIN_KEY "AQ==" END_KEY "junk",
-        BEGIN_KEY "AQ==" END_KEY BEGIN_KEY "AQ==" END_KEY,
-        BEGIN_KEY "AQID" END_KEY
-    };
-    KeyInterface interface = get_key_interface_file();
+    static const char *bad[]     = {"",
+                                    "-----BEGIN PRIVATE KEY-----\nAQ==\n-----END PRIVATE KEY-----\n",
+                                    BEGIN_KEY "" END_KEY,
+                                    BEGIN_KEY "AQ==",
+                                    BEGIN_KEY "AQ?=" END_KEY,
+                                    BEGIN_KEY "=Q==" END_KEY,
+                                    BEGIN_KEY "AQ=A" END_KEY,
+                                    BEGIN_KEY "AQ=" END_KEY,
+                                    BEGIN_KEY "AB==" END_KEY,
+                                    BEGIN_KEY "AQJ=" END_KEY,
+                                    BEGIN_KEY "AQ==AQ==" END_KEY,
+                                    BEGIN_KEY "AQ==" END_KEY "junk",
+                                    BEGIN_KEY "AQ==" END_KEY BEGIN_KEY "AQ==" END_KEY,
+                                    BEGIN_KEY "AQID" END_KEY};
+    KeyInterface       interface = get_key_interface_file();
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
     {
         ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Clear_Key_File_Config());
@@ -149,8 +154,8 @@ UTEST(KEY_FILE, REJECTS_MALFORMED_AND_OVERSIZED_FILES)
 static void check_lengths(int *utest_result)
 {
     static const char *encoded[] = {"AQ==", "AQI=", "AQID"};
-    KeyInterface interface = get_key_interface_file();
-    char content[128];
+    KeyInterface       interface = get_key_interface_file();
+    char               content[128];
     for (uint32_t len = 1; len <= 3; ++len)
     {
         int size = snprintf(content, sizeof(content), BEGIN_KEY "%s" END_KEY, encoded[len - 1]);
@@ -165,7 +170,7 @@ static void check_lengths(int *utest_result)
         ASSERT_EQ(CRYPTO_LIB_SUCCESS, interface->key_shutdown());
     }
     static char boundary[KEY_FILE_MAX_BYTES];
-    size_t pos = sizeof(BEGIN_KEY) - 1;
+    size_t      pos = sizeof(BEGIN_KEY) - 1;
     memcpy(boundary, BEGIN_KEY, pos);
     size_t encoded_len = ((KEY_SIZE + 2U) / 3U) * 4U;
     memset(boundary + pos, 'A', encoded_len);
@@ -195,12 +200,10 @@ static void check_frame(int *utest_result)
 {
     ASSERT_EQ(0, write_file(KEY_PATH, valid_key, sizeof(valid_key) - 1));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Key_File(7, KEY_PATH, 32, KEY_ACTIVE));
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
-              Crypto_Config_CryptoLib(KEY_TYPE_FILE, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY,
-                                      CRYPTOGRAPHY_TYPE_LIBGCRYPT, IV_INTERNAL));
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
-              Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_TRUE, TM_CHECK_FECF_FALSE,
-                               0x3F, SA_INCREMENT_NONTRANSMITTED_IV_TRUE));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_CryptoLib(KEY_TYPE_FILE, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY,
+                                                          CRYPTOGRAPHY_TYPE_LIBGCRYPT, IV_INTERNAL));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_TRUE,
+                                                   TM_CHECK_FECF_FALSE, 0x3F, SA_INCREMENT_NONTRANSMITTED_IV_TRUE));
     TMGvcidManagedParameters_t mp = {0, 3, 0, TM_NO_FECF, 64, TM_NO_OCF, 1};
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TM_Gvcid_Managed_Parameters(mp));
     remove(CRYPTO_SA_SAVE);
@@ -216,17 +219,17 @@ static void check_frame(int *utest_result)
     SecurityAssociation_t *sa = NULL;
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(0, &sa));
     memset(sa, 0, sizeof(*sa));
-    sa->sa_state = SA_OPERATIONAL;
+    sa->sa_state       = SA_OPERATIONAL;
     sa->gvcid_blk.scid = 3;
     sa->est = sa->ast = 1;
-    sa->ekid = 7;
-    sa->akid = 7;
-    sa->ecs_len = 1;
-    sa->ecs = CRYPTO_CIPHER_AES256_GCM;
+    sa->ekid          = 7;
+    sa->akid          = 7;
+    sa->ecs_len       = 1;
+    sa->ecs           = CRYPTO_CIPHER_AES256_GCM;
     sa->iv_len = sa->shivf_len = 12;
-    sa->iv[11] = 1;
-    sa->stmacf_len = 16;
-    sa->abm_len = sizeof(sa->abm);
+    sa->iv[11]                 = 1;
+    sa->stmacf_len             = 16;
+    sa->abm_len                = sizeof(sa->abm);
     memset(sa->abm, 0xFF, sizeof(sa->abm));
     uint8_t frame[64] = {0, 0x30};
     uint8_t payload[28];
@@ -234,7 +237,7 @@ static void check_frame(int *utest_result)
     memcpy(frame + 20, payload, sizeof(payload));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TM_ApplySecurity(frame, sizeof(frame)));
     ASSERT_NE(0, memcmp(payload, frame + 20, sizeof(payload)));
-    TM_t processed;
+    TM_t     processed;
     uint16_t length = 0;
     memset(&processed, 0, sizeof(processed));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TM_ProcessSecurity(frame, sizeof(frame), &processed, &length));
@@ -244,7 +247,7 @@ static void check_frame(int *utest_result)
     key_if->get_key(7)->key_state = KEY_DEACTIVATED;
     ASSERT_EQ(CRYPTO_LIB_ERR_KEY_STATE_INVALID, Crypto_TM_ApplySecurity(frame, sizeof(frame)));
     key_if->get_key(7)->key_state = KEY_ACTIVE;
-    sa->ekid = 8;
+    sa->ekid                      = 8;
     ASSERT_EQ(CRYPTO_LIB_ERR_KEY_ID_ERROR, Crypto_TM_ApplySecurity(frame, sizeof(frame)));
 }
 

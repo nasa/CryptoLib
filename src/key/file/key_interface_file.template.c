@@ -3,12 +3,12 @@
 
 static struct
 {
-    char path[KEY_FILE_PATH_MAX];
+    char     path[KEY_FILE_PATH_MAX];
     uint32_t expected_len;
-    uint8_t state;
+    uint8_t  state;
 } mappings[NUM_KEYS];
 static crypto_key_t keys[NUM_KEYS];
-static uint8_t ready;
+static uint8_t      ready;
 
 static void wipe(void *buffer, size_t size)
 {
@@ -37,7 +37,7 @@ int32_t Crypto_Config_Key_File(uint32_t key_id, const char *path, uint32_t expec
         return CRYPTO_LIB_ERR_KEY_FILE_CONFIG;
     memcpy(mappings[key_id].path, path, len + 1);
     mappings[key_id].expected_len = expected_key_len;
-    mappings[key_id].state = key_state;
+    mappings[key_id].state        = key_state;
     return CRYPTO_LIB_SUCCESS;
 }
 
@@ -66,10 +66,10 @@ static int b64_value(uint8_t c)
 static int32_t decode_key(const uint8_t *input, size_t size, uint32_t id)
 {
     static const char begin[] = "-----BEGIN CRYPTOLIB SYMMETRIC KEY-----";
-    static const char end[] = "-----END CRYPTOLIB SYMMETRIC KEY-----";
-    size_t pos = 0;
-    size_t written = 0;
-    int padded = 0;
+    static const char end[]   = "-----END CRYPTOLIB SYMMETRIC KEY-----";
+    size_t            pos     = 0;
+    size_t            written = 0;
+    int               padded  = 0;
     while (pos < size && whitespace(input[pos]))
         ++pos;
     if (size - pos < sizeof(begin) - 1 || memcmp(input + pos, begin, sizeof(begin) - 1) != 0)
@@ -95,8 +95,8 @@ static int32_t decode_key(const uint8_t *input, size_t size, uint32_t id)
             if (pos == size || (q[i] = b64_value(input[pos++])) == -1)
                 return CRYPTO_LIB_ERR_KEY_FILE_FORMAT;
         }
-        if (q[0] < 0 || q[1] < 0 || (q[2] == -2 && q[3] != -2) ||
-            (q[2] == -2 && (q[1] & 15) != 0) || (q[2] >= 0 && q[3] == -2 && (q[2] & 3) != 0))
+        if (q[0] < 0 || q[1] < 0 || (q[2] == -2 && q[3] != -2) || (q[2] == -2 && (q[1] & 15) != 0) ||
+            (q[2] >= 0 && q[3] == -2 && (q[2] & 3) != 0))
             return CRYPTO_LIB_ERR_KEY_FILE_FORMAT;
         size_t count = q[2] == -2 ? 1U : (q[3] == -2 ? 2U : 3U);
         if (written + count > mappings[id].expected_len)
@@ -116,7 +116,7 @@ static int32_t decode_key(const uint8_t *input, size_t size, uint32_t id)
         ++pos;
     if (pos != size)
         return CRYPTO_LIB_ERR_KEY_FILE_FORMAT;
-    keys[id].key_len = (uint32_t)written;
+    keys[id].key_len   = (uint32_t)written;
     keys[id].key_state = mappings[id].state;
     return CRYPTO_LIB_SUCCESS;
 }
@@ -125,12 +125,12 @@ static int32_t load_key(uint32_t id)
 {
     /* One extra byte detects oversized files without unbounded reads. */
     static uint8_t buffer[KEY_FILE_MAX_BYTES + 1];
-    FILE *file = fopen(mappings[id].path, "rb");
+    FILE          *file = fopen(mappings[id].path, "rb");
     if (file == NULL)
         return CRYPTO_LIB_ERR_KEY_FILE_IO;
-    size_t size = fread(buffer, 1, sizeof(buffer), file);
-    int read_error = ferror(file);
-    int close_error = fclose(file);
+    size_t  size        = fread(buffer, 1, sizeof(buffer), file);
+    int     read_error  = ferror(file);
+    int     close_error = fclose(file);
     int32_t status;
     if (read_error || close_error != 0)
         status = CRYPTO_LIB_ERR_KEY_FILE_IO;

@@ -192,9 +192,9 @@
 #define CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT                                   (-101)
 #define CRYPTO_LIB_ERR_TC_AUTH_MASK_INVALID                                 (-102)
 
-#define CRYPTO_LIB_ERR_KEY_FILE_CONFIG                                      (-103)
-#define CRYPTO_LIB_ERR_KEY_FILE_IO                                          (-104)
-#define CRYPTO_LIB_ERR_KEY_FILE_FORMAT                                      (-105)
+#define CRYPTO_LIB_ERR_KEY_FILE_CONFIG (-103)
+#define CRYPTO_LIB_ERR_KEY_FILE_IO     (-104)
+#define CRYPTO_LIB_ERR_KEY_FILE_FORMAT (-105)
 
 #define CRYPTO_CORE_ERROR_CODES_MAX -105
 
