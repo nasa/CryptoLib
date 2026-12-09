@@ -17,6 +17,12 @@
 
 set(PROJECT_TEST_DIR ${CMAKE_BINARY_DIR})
 
+if(KEY_FILE)
+    add_test(NAME UT_KEY_FILE
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_key_file
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
 option(TEST_WOLFSSL_MLKEM "Build wolfSSL ML-KEM-1024 proof-of-concept tests" OFF)
 if(TEST_WOLFSSL_MLKEM)
     if(NOT CRYPTO_WOLFSSL OR NOT KEY_INTERNAL OR NOT SA_INTERNAL)
@@ -181,6 +187,9 @@ foreach(SOURCE_PATH ${UNIT_FILES})
     if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds" AND NOT CRYPTO_WOLFSSL)
         continue()
     endif()
+    if(EXECUTABLE_NAME STREQUAL "ut_key_file" AND NOT KEY_FILE)
+        continue()
+    endif()
     if(EXECUTABLE_NAME STREQUAL "ut_wolf_mlkem" AND NOT TEST_WOLFSSL_MLKEM)
         continue()
     endif()
@@ -189,6 +198,9 @@ foreach(SOURCE_PATH ${UNIT_FILES})
     #     continue()
     # else()
     add_executable(${EXECUTABLE_NAME} ${SOURCE_PATH}) 
+    if(EXECUTABLE_NAME STREQUAL "ut_key_file" AND CRYPTO_LIBGCRYPT AND SA_INTERNAL AND MC_INTERNAL)
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_KEY_FILE_FRAMES)
+    endif()
     if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds")
         target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_WOLFSSL)
     endif()

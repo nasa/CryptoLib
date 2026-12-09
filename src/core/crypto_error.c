@@ -132,7 +132,10 @@ char *crypto_enum_errlist_core[] = {(char *)"CRYPTO_LIB_SUCCESS",
                                     (char *)"CRYPTO_LIB_ERR_SA_GVCID_DOESNT_MATCH_FRAME",
                                     (char *)"CRYPTO_LIB_ERR_PARSED_PADDING",
                                     (char *)"CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT",
-                                    (char *)"CRYPTO_LIB_ERR_TC_AUTH_MASK_INVALID"};
+                                    (char *)"CRYPTO_LIB_ERR_TC_AUTH_MASK_INVALID",
+                                    (char *)"CRYPTO_LIB_ERR_KEY_FILE_CONFIG",
+                                    (char *)"CRYPTO_LIB_ERR_KEY_FILE_IO",
+                                    (char *)"CRYPTO_LIB_ERR_KEY_FILE_FORMAT"};
 
 char *crypto_enum_errlist_config[] = {
     (char *)"CRYPTO_CONFIGURATION_NOT_COMPLETE",

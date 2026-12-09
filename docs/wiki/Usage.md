@@ -100,6 +100,49 @@ External-service builds additionally use:
 
 Configuration strings and structures must remain valid for as long as the selected implementation uses them. Always check every configuration and initialization return code.
 
+## File-backed symmetric keys
+
+Build with `-DKEY_FILE=ON` and select `KEY_TYPE_FILE` in `Crypto_Config_CryptoLib`. The backend is independent of
+the cryptography backend and supports frame encryption and authentication keys. Configure each numeric key ID
+before calling `Crypto_Init`, then set the SA's `ekid`/`akid` to the appropriate configured IDs:
+
+```c
+status = Crypto_Config_CryptoLib(KEY_TYPE_FILE, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY,
+                                CRYPTOGRAPHY_TYPE_LIBGCRYPT, IV_INTERNAL);
+if (status == CRYPTO_LIB_SUCCESS)
+    status = Crypto_Config_Key_File(7, "/etc/cryptolib/keys/frame-key.pem", 32, KEY_ACTIVE);
+/* Configure frame families and managed parameters, then check Crypto_Init(). */
+```
+
+Each file contains exactly one block in this project-specific format:
+
+```text
+-----BEGIN CRYPTOLIB SYMMETRIC KEY-----
+<Base64-encoded raw key bytes>
+-----END CRYPTOLIB SYMMETRIC KEY-----
+```
+
+This is PEM-style armor, not PKCS#8, an asymmetric private key, or an encrypted key container. Provision the raw
+key bytes securely and restrict access to the files (for example, owner-only read permissions). Do not use the
+literal placeholder above as file content. For an existing binary key, `base64` can generate the block body.
+
+`Crypto_Config_Key_File(key_id, path, expected_key_len, key_state)` copies the path and records the expected
+decoded length and state. IDs must be below `NUM_KEYS`; duplicate IDs are rejected. States may be `KEY_PREACTIVE`,
+`KEY_ACTIVE`, or `KEY_DEACTIVATED`. Decoded lengths may be 1 through `KEY_SIZE` bytes, but must also match the
+selected frame algorithm (32 bytes for AES-256). Paths must fit in `KEY_FILE_PATH_MAX` bytes including the final
+NUL; files may contain at most `KEY_FILE_MAX_BYTES` bytes, including armor and whitespace.
+
+The loader accepts LF/CRLF and spaces or tabs in the Base64 text, requires canonical Base64 padding, and rejects
+extra blocks or trailing non-whitespace. Missing/unreadable files return `CRYPTO_LIB_ERR_KEY_FILE_IO`;
+malformed/oversized files or decoded length mismatches return `CRYPTO_LIB_ERR_KEY_FILE_FORMAT`. Invalid mappings,
+an empty configuration, or configuration changes while initialized return `CRYPTO_LIB_ERR_KEY_FILE_CONFIG`.
+
+Initialization loads all configured keys into a static keyring. If any load fails, no keys become available and
+loaded bytes are wiped. The configuration remains available for retry after correcting the files. Lookups perform
+no file I/O; changes on disk take effect only after shutdown, reconfiguration, and initialization. Shutdown wipes
+the keyring and clears all mappings. `Crypto_Clear_Key_File_Config()` clears mappings before initialization or
+after failed initialization. Initialization, shutdown, and configuration changes require external serialization.
+
 ## Security Association service types
 
 The active SA determines the service from its `est` and `ast` flags:

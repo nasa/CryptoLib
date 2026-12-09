@@ -110,7 +110,7 @@ All options below default to `OFF` unless a value is supplied.
 
 | Option | Purpose |
 | --- | --- |
-| `KEY_INTERNAL`, `KEY_KMC`, `KEY_CUSTOM` | Enable key-service implementations |
+| `KEY_INTERNAL`, `KEY_FILE`, `KEY_KMC`, `KEY_CUSTOM` | Enable key-service implementations |
 | `MC_INTERNAL`, `MC_DISABLED`, `MC_CUSTOM` | Enable monitoring/control implementations |
 | `SA_INTERNAL`, `SA_MARIADB`, `SA_CUSTOM` | Enable SA database implementations |
 | `KEY_CUSTOM_PATH`, `MC_CUSTOM_PATH`, `SA_CUSTOM_PATH` | Custom implementation paths |

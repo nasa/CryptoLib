@@ -76,6 +76,13 @@ else()
     list(APPEND LIB_SRC_FILES ${KEY_KMC_FILES})
 endif()
 
+if(KEY_FILE)
+    aux_source_directory(key/file KEY_FILE_FILES)
+else()
+    aux_source_directory(key/file_stub KEY_FILE_FILES)
+endif()
+list(APPEND LIB_SRC_FILES ${KEY_FILE_FILES})
+
 if(MC_CUSTOM)
     # Assumes CryptoLib is a Git submodule to project and custom directories and definitions exist at top level
     aux_source_directory(${MC_CUSTOM_PATH} MC_CUSTOM_FILES)

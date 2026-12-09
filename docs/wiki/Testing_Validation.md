@@ -43,6 +43,8 @@ The standard CTest set covers TC, TM, and AOS apply/process paths, global config
 
 - `CRYPTO_EPROC=ON` registers Extended Procedure key-management, SA-management, and monitoring/control tests.
 - `SA_FILE=ON` registers SA persistence tests.
+- `KEY_FILE=ON` registers file-key loading and validation tests. With libgcrypt, internal SAs, and internal monitoring
+  enabled, the same suite also checks a TM AES-GCM round trip and rejection of inactive or missing keys.
 - `KMC_MDB_DB=ON` or `KMC_MDB_RH=ON` registers the KMC/MariaDB test set, including TC, TM, AOS, KMC crypto, MariaDB, and encoding tests.
 - AES-GCM-SIV is omitted from the CTest registration for a wolfSSL build.
 

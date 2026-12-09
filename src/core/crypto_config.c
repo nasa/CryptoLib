@@ -336,6 +336,14 @@ int32_t Crypto_Init(void)
                 return CRYPTO_LIB_ERROR;
             }
         }
+        else if (crypto_config_global.key_type == KEY_TYPE_FILE)
+        {
+            key_if = get_key_interface_file();
+            if (key_if == NULL)
+            {
+                return CRYPTO_LIB_ERROR;
+            }
+        }
         else if (crypto_config_global.key_type == KEY_TYPE_KMC)
         {
             key_if = get_key_interface_kmc();

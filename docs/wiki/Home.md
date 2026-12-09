@@ -17,7 +17,7 @@ CryptoLib separates protocol processing from its replaceable services:
 | Service | Implementations represented in the current source tree |
 | --- | --- |
 | Cryptography | libgcrypt, wolfSSL, KMC Crypto Service, custom module |
-| Key management | in-memory, KMC, custom module |
+| Key management | in-memory, file-backed symmetric keys, KMC, custom module |
 | Security Association database | in-memory, MariaDB, custom module |
 | Monitoring and control | internal, disabled, custom module |
 
