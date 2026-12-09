@@ -17,6 +17,22 @@
 
 set(PROJECT_TEST_DIR ${CMAKE_BINARY_DIR})
 
+option(TEST_WOLFSSL_MLKEM "Build wolfSSL ML-KEM-1024 proof-of-concept tests" OFF)
+if(TEST_WOLFSSL_MLKEM)
+    if(NOT CRYPTO_WOLFSSL OR NOT KEY_INTERNAL OR NOT SA_INTERNAL)
+        message(FATAL_ERROR "TEST_WOLFSSL_MLKEM requires CRYPTO_WOLFSSL, KEY_INTERNAL, and SA_INTERNAL")
+    endif()
+    if(NOT EXISTS "${WOLFSSL_INCLUDE_DIR}/wolfssl/wolfcrypt/wc_mlkem.h")
+        message(FATAL_ERROR
+            "TEST_WOLFSSL_MLKEM requires wolfSSL with wolfssl/wolfcrypt/wc_mlkem.h and ML-KEM-1024 support. "
+            "Select a compatible installation with WOLFSSL_ROOT, or set TEST_WOLFSSL_MLKEM=OFF "
+            "to build the regular wolfSSL backend without the proof-of-concept tests.")
+    endif()
+    add_test(NAME UT_WOLF_MLKEM
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_wolf_mlkem
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
 add_test(NAME UT_FRAME_BOUNDS
          COMMAND ${PROJECT_BINARY_DIR}/bin/ut_frame_bounds
          WORKING_DIRECTORY ${PROJECT_TEST_DIR})
@@ -163,6 +179,9 @@ foreach(SOURCE_PATH ${UNIT_FILES})
     get_filename_component(EXECUTABLE_NAME ${SOURCE_PATH} NAME_WE)
 
     if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds" AND NOT CRYPTO_WOLFSSL)
+        continue()
+    endif()
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_mlkem" AND NOT TEST_WOLFSSL_MLKEM)
         continue()
     endif()
 

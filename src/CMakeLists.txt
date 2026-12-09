@@ -146,7 +146,23 @@ if(CRYPTO_KMC)
 endif()
 
 if(CRYPTO_WOLFSSL)
-    target_link_libraries(crypto wolfssl)
+    set(WOLFSSL_ROOT "" CACHE PATH "wolfSSL installation prefix")
+    find_path(WOLFSSL_INCLUDE_DIR NAMES wolfssl/ssl.h
+              HINTS ${WOLFSSL_ROOT} ENV WOLFSSL_ROOT
+              PATH_SUFFIXES include)
+    find_library(WOLFSSL_LIBRARY NAMES wolfssl
+                 HINTS ${WOLFSSL_ROOT} ENV WOLFSSL_ROOT
+                 PATH_SUFFIXES lib lib64 lib/${CMAKE_LIBRARY_ARCHITECTURE})
+    if(NOT WOLFSSL_INCLUDE_DIR OR NOT WOLFSSL_LIBRARY)
+        message(FATAL_ERROR
+            "CRYPTO_WOLFSSL requires wolfSSL development headers and library. "
+            "Install wolfSSL or set WOLFSSL_ROOT to its installation prefix "
+            "(or set WOLFSSL_INCLUDE_DIR and WOLFSSL_LIBRARY explicitly).")
+    endif()
+    message(STATUS "wolfSSL headers: ${WOLFSSL_INCLUDE_DIR}")
+    message(STATUS "wolfSSL library: ${WOLFSSL_LIBRARY}")
+    target_include_directories(crypto SYSTEM PUBLIC ${WOLFSSL_INCLUDE_DIR})
+    target_link_libraries(crypto ${WOLFSSL_LIBRARY})
 endif()
 
 if(SA_MARIADB)

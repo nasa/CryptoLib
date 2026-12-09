@@ -63,6 +63,35 @@ The unit tests exercise:
 
 These tests validate CryptoLib's use of a cryptographic backend; they are not a certification of the backend itself.
 
+## wolfSSL ML-KEM-1024 proof of concept
+
+The optional `ut_wolf_mlkem` executable uses wolfCrypt's standardized ML-KEM-1024 implementation. It requires a
+wolfSSL build providing `wolfssl/wolfcrypt/wc_mlkem.h`, ML-KEM-1024 key generation, encapsulation, decapsulation,
+and HKDF with SHA-256. Legacy Kyber-only builds are insufficient.
+
+```bash
+cmake -S . -B build-wolf-mlkem \
+  -DCRYPTO_WOLFSSL=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON \
+  -DTEST=ON \
+  -DTEST_WOLFSSL_MLKEM=ON
+cmake --build build-wolf-mlkem --target ut_wolf_mlkem
+ctest --test-dir build-wolf-mlkem -R '^UT_WOLF_MLKEM$' --output-on-failure
+```
+
+Tests cover shared-secret agreement, truncated ciphertext rejection, and ML-KEM's implicit rejection of modified
+ciphertexts. Separate TM and AOS cases transport the 1,568-byte public key and ciphertext in AES-256-GCM frames
+using a test-only provisioned key, derive matching traffic keys with HKDF-SHA256, and protect a subsequent frame
+with those keys. Each frame round trip also checks rejection of a modified GCM tag. Both KEM messages fit in
+1,604-byte frames with the selected header, SPI, IV, and tag; this exceeds the current TC frame limit.
+
+The tests use static storage for large buffers and key objects and do not explicitly allocate memory; wolfCrypt
+may allocate internally according to its build configuration. This is a test-only demonstration, not a production
+rekey protocol, new SDLS algorithm identifier, or change to CryptoLib's public API. Anti-replay checks are disabled
+in the fixture to allow its sender and receiver to share one SA. These tests are omitted unless explicitly enabled.
+
 ## KMC and MariaDB tests
 
 KMC tests require external services, certificates/credentials, and database state. The `make kmc` target invokes `support/scripts/build_kmc.sh`, which enables both internal and KMC/MariaDB modules and the Debian integration-test definitions.
@@ -97,7 +126,7 @@ The compiler/toolchain must provide AFL++ support. See `support/fuzz/CMakeLists.
 
 ## Continuous integration
 
-The GitHub Actions definitions under `.github/workflows/` are the authoritative CI configuration. The current build workflow covers minimal, internal, KMC/DCS, wolfSSL dependency/compatibility, and Rocky Linux configurations. The compatibility job builds wolfSSL, but the current `build_wolf.sh` test configuration selects libgcrypt as documented in that script. CodeQL workflows perform C/C++ analysis, and the formatting workflow checks C and header formatting.
+The GitHub Actions definitions under `.github/workflows/` are the authoritative CI configuration. The current build workflow covers minimal, internal, KMC/DCS, wolfSSL dependency/compatibility, and Rocky Linux configurations. The `build_wolf.sh` script enables both libgcrypt for existing protocol tests and wolfSSL for backend-specific tests, including the ML-KEM proof of concept. CodeQL workflows perform C/C++ analysis, and the formatting workflow checks C and header formatting.
 
 CI triggers and exact environments change over time; consult the workflow files rather than relying on historical branch or operating-system descriptions.
 

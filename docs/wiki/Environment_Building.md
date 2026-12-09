@@ -44,6 +44,24 @@ cmake --install build
 
 Set `-DSYSTEM_INSTALL=ON` to use CMake's normal system prefix, or set `-DCMAKE_INSTALL_PREFIX=/path` explicitly.
 
+### Locating wolfSSL
+
+`CRYPTO_WOLFSSL=ON` requires the wolfSSL development headers and library. CMake searches standard installation
+prefixes. For a separate installation, pass `-DWOLFSSL_ROOT=/path/to/wolfssl` (the directory containing `include/`
+and `lib/` or `lib64/`), or set `CMAKE_PREFIX_PATH`. For separate header and library locations, set
+`WOLFSSL_INCLUDE_DIR` to the directory containing `wolfssl/` and `WOLFSSL_LIBRARY` to the full library filename.
+The selected include path is also passed to wolfSSL-specific tests.
+
+The helper script accepts these CMake arguments, for example:
+
+```bash
+./support/scripts/build_wolf.sh -DWOLFSSL_ROOT=/path/to/wolfssl
+```
+
+The ML-KEM proof-of-concept tests additionally require wolfSSL with ML-KEM-1024 and HKDF enabled; an older
+installation may support the regular backend without providing `wolfssl/wolfcrypt/wc_mlkem.h`. See
+[Testing and validation](Testing_Validation.md#wolfssl-ml-kem-1024-proof-of-concept) for the test requirements.
+
 ## Development build and tests
 
 ```bash
@@ -65,7 +83,7 @@ The repository-level convenience targets rebuild into `./build`:
 ```bash
 make internal   # libgcrypt + internal key/MC/SA modules and tests
 make kmc        # KMC/MariaDB integration configuration
-make wolf       # compatibility script; currently selects libgcrypt for its tests
+make wolf       # libgcrypt + wolfSSL, including the optional ML-KEM tests
 make ep         # internal build with Extended Procedures
 make minimal    # compile with all optional CMake modules disabled
 make docs       # build the Sphinx wiki through the project container
