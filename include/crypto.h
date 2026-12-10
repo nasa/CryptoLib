@@ -183,6 +183,8 @@ extern int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 extern int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity);
 extern int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
                                           uint16_t *p_decrypted_length);
+extern int32_t Crypto_AOS_ProcessSecurity_WithFHEC(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
+                                                   uint16_t *p_decrypted_length, AosFhecPresent has_fhec);
 
 // Crypo Error Support Functions
 extern char *Crypto_Get_Error_Code_Enum_String(int32_t crypto_error_code);
@@ -265,6 +267,7 @@ int32_t        Crypto_Local_Init(void);
 int32_t        Crypto_window(uint8_t *actual, uint8_t *expected, int length, int window);
 uint16_t       Crypto_Calc_FECF(const uint8_t *ingest, int len_ingest);
 uint16_t       Crypto_Calc_FHECF(uint8_t *data);
+int32_t        Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len);
 int32_t        Crypto_Calc_CRC_Init_Table(void);
 uint16_t       Crypto_Calc_CRC16(uint8_t *data, int size);
 int32_t        Crypto_Check_Anti_Replay(SecurityAssociation_t *sa_ptr, uint8_t *arsn, uint8_t *iv,
@@ -354,7 +357,6 @@ extern TM_FrameSecurityHeader_t tm_frame_sec_hdr; // Used to reduce bit math dup
 // exterm AOS_t aos_frame
 extern AOS_FramePrimaryHeader_t  aos_frame_pri_hdr;
 extern AOS_FrameSecurityHeader_t aos_frame_sec_hdr; // Used to reduce bit math duplication
-extern uint8_t                   parity[4];         // Used in FHECF calc
 
 // Global configuration structs
 extern CryptoConfigGlobal_t                  crypto_config_global;

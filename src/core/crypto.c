@@ -67,8 +67,6 @@ uint8_t badSPI  = 0;
 uint8_t badIV   = 0;
 uint8_t badMAC  = 0;
 uint8_t badFECF = 0;
-// FHECF
-uint8_t parity[RS_PARITY];
 //  CRC
 uint32_t crc32Table[CRC32TBL_SIZE];
 uint16_t crc16Table[CRC16TBL_SIZE];
@@ -524,42 +522,124 @@ uint8_t Crypto_gf_mul(uint8_t a, uint8_t b)
 /**
  * @brief Function: Crypto_Calc_FHECF
  * Frame Header Error Control Field
- * @param data: uint8_t*
+ * @param data: The six mandatory octets of the AOS primary header
  * @return uint16: FHECF
  *
  * CCSDS Compliance: CCSDS 732.0-B-4 Section 4.1.2.6 (Frame Header Error Control Field)
  **/
 uint16_t Crypto_Calc_FHECF(uint8_t *data)
 {
-    uint8_t  feedback = 0;
-    uint16_t result   = 0;
-    int      i        = 0;
-    int      j        = 0;
+    // Encode the channel identifiers and signaling field, high nibble first.
+    const uint8_t symbols[RS_DATA] = {
+        data[0] >> 4, data[0] & 0x0F, data[1] >> 4, data[1] & 0x0F, data[5] >> 4, data[5] & 0x0F,
+    };
+    uint8_t parity[RS_PARITY] = {0};
 
-    // RS encoding
-    memset(parity, 0, RS_PARITY);
-    for (i = 0; i < RS_DATA; i++)
+    // The shortened code's leading zero symbols leave the initial parity at zero.
+    for (int i = 0; i < RS_DATA; i++)
     {
-        feedback = (data[i] ^ parity[0]) % (GF_SIZE - 1);
-        for (j = 0; j < RS_PARITY - 1; j++)
+        uint8_t feedback = symbols[i] ^ parity[0];
+        for (int j = 0; j < RS_PARITY - 1; j++)
         {
             parity[j] = parity[j + 1];
         }
         parity[RS_PARITY - 1] = 0;
 
-        for (j = 0; j < RS_PARITY; j++)
+        for (int j = 0; j < RS_PARITY; j++)
         {
             parity[j] ^= Crypto_gf_mul(feedback, crypto_gen_poly[j + 1]);
         }
     }
 #ifdef AOS_DEBUG
-    for (i = 0; i < RS_PARITY; i++)
+    for (int i = 0; i < RS_PARITY; i++)
     {
         printf("Parity[%d] = 0x%02x\n", i, parity[i]);
     }
 #endif
-    result = (parity[0] << 12) | (parity[1] << 8) | (parity[2] << 4) | (parity[3] << 0);
-    return result;
+    return (parity[0] << 12) | (parity[1] << 8) | (parity[2] << 4) | parity[3];
+}
+
+// The divisor is nonzero for distinct symbol locations and nonzero field powers.
+static uint8_t Crypto_FHECF_Gf_Div(uint8_t numerator, uint8_t divisor)
+{
+    if (numerator == 0)
+    {
+        return 0;
+    }
+    return crypto_gf_exp[(crypto_gf_log[numerator] + GF_SIZE - 1 - crypto_gf_log[divisor]) % (GF_SIZE - 1)];
+}
+
+static void Crypto_FHECF_Correct_Symbol(uint8_t *header, int position, uint8_t scaled_error)
+{
+    static const uint8_t octet[] = {0, 0, 1, 1, 5, 5, 6, 6, 7, 7};
+    int degree = RS_DATA + RS_PARITY - 1 - position;
+    uint8_t error = Crypto_FHECF_Gf_Div(scaled_error, crypto_gf_exp[(6 * degree) % (GF_SIZE - 1)]);
+    header[octet[position]] ^= error << ((position % 2 == 0) ? 4 : 0);
+}
+
+/**
+ * Correct up to two transmitted Reed–Solomon symbols in an AOS primary header.
+ * The five virtual fill symbols of CCSDS 732.0-B-5 section 4.1.2.6 stay zero.
+ */
+int32_t Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len)
+{
+    if (header == NULL)
+    {
+        return CRYPTO_LIB_ERR_NULL_BUFFER;
+    }
+    if (header_len < AOS_BASE_PRIMARYHEADER_SIZE + FHECF_SIZE)
+    {
+        return CRYPTO_LIB_ERR_INPUT_FRAME_TOO_SHORT_FOR_AOS_STANDARD;
+    }
+
+    uint16_t received = ((uint16_t)header[6] << 8) | header[7];
+    uint16_t remainder = received ^ Crypto_Calc_FHECF(header);
+    if (remainder == 0)
+    {
+        return CRYPTO_LIB_SUCCESS;
+    }
+
+    // The parity difference is the polynomial remainder. Evaluate it at the four roots.
+    uint8_t syndrome[RS_PARITY] = {0};
+    for (int i = 0; i < RS_PARITY; i++)
+    {
+        uint8_t root = crypto_gf_exp[6 + i];
+        for (int shift = 12; shift >= 0; shift -= 4)
+        {
+            syndrome[i] = Crypto_gf_mul(syndrome[i], root) ^ ((remainder >> shift) & 0x0F);
+        }
+    }
+
+    for (int i = 0; i < RS_DATA + RS_PARITY; i++)
+    {
+        uint8_t x = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - i];
+        uint8_t x_squared = Crypto_gf_mul(x, x);
+        if (syndrome[0] != 0 && Crypto_gf_mul(syndrome[0], x) == syndrome[1] &&
+            Crypto_gf_mul(syndrome[1], x) == syndrome[2] && Crypto_gf_mul(syndrome[2], x) == syndrome[3])
+        {
+            Crypto_FHECF_Correct_Symbol(header, i, syndrome[0]);
+            return CRYPTO_LIB_SUCCESS;
+        }
+
+        for (int j = i + 1; j < RS_DATA + RS_PARITY; j++)
+        {
+            uint8_t y = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - j];
+            uint8_t y_squared = Crypto_gf_mul(y, y);
+            // For the trial locations, S6 = a + b and S7 = a*x + b*y.
+            uint8_t a = Crypto_FHECF_Gf_Div(syndrome[1] ^ Crypto_gf_mul(syndrome[0], y), x ^ y);
+            uint8_t b = syndrome[0] ^ a;
+            uint8_t ax2 = Crypto_gf_mul(a, x_squared);
+            uint8_t by2 = Crypto_gf_mul(b, y_squared);
+            if (a != 0 && b != 0 && (ax2 ^ by2) == syndrome[2] &&
+                (Crypto_gf_mul(ax2, x) ^ Crypto_gf_mul(by2, y)) == syndrome[3])
+            {
+                Crypto_FHECF_Correct_Symbol(header, i, a);
+                Crypto_FHECF_Correct_Symbol(header, j, b);
+                return CRYPTO_LIB_SUCCESS;
+            }
+        }
+    }
+    return CRYPTO_LIB_ERR_INVALID_FHECF;
 }
 
 /*

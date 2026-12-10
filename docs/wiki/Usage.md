@@ -257,6 +257,10 @@ int32_t Crypto_AOS_ProcessSecurity(
 
 The caller provides allocated `AOS_t` output storage. Managed parameters determine optional AOS fields such as FHEC, insert zone, OCF, and FECF.
 
+When FHEC is present, reception can correct up to two Reed–Solomon symbols in the protected header and parity fields before checking the frame CRC and SDLS security. The returned header contains the corrected values and the input buffer retains the received bytes.
+
+For deployments with both protected and unprotected physical links, call `Crypto_AOS_ProcessSecurity_WithFHEC` with the same arguments plus `AOS_HAS_FHEC` or `AOS_NO_FHEC` from the receiving physical link. This lets CryptoLib correct a damaged channel ID even if it resembles a configured channel with a different FHEC setting. The corrected channel's managed parameters must agree with the supplied setting.
+
 ## Errors and cleanup
 
 Every public operation returns `CRYPTO_LIB_SUCCESS` or a value declared in `include/crypto_error.h`. A symbolic name can be obtained with:
