@@ -45,15 +45,15 @@ static int32_t init_cryptolib_for_fuzzing(void)
                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE // Increment non-transmitted IV
     );
 
-    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE,         // Create FECF for TC frames
+    Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, // Create FECF for TC frames
                      TM_IGNORE_ANTI_REPLAY_FALSE,
                      TM_CHECK_FECF_TRUE,                 // Check FECF for TC frames
                      0x3F,                               // TC security flags
                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE // Increment non-transmitted IV
     );
 
-    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_TRUE,        // Create FECF for TC frames
-                      TM_IGNORE_ANTI_REPLAY_FALSE,              
+    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_TRUE, // Create FECF for TC frames
+                      TM_IGNORE_ANTI_REPLAY_FALSE,
                       AOS_CHECK_FECF_TRUE,                // Check FECF for TC frames
                       0x3F,                               // TC security flags
                       SA_INCREMENT_NONTRANSMITTED_IV_TRUE // Increment non-transmitted IV
