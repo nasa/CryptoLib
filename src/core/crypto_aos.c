@@ -1028,14 +1028,14 @@ int32_t Crypto_AOS_Check_IV_ARSN(SecurityAssociation_t *sa_ptr, AOS_t *pp_proces
 
 static int32_t Crypto_AOS_Verify_Frame_Lengths(uint16_t len_ingest, const AOSGvcidManagedParameters_t *parameters)
 {
-    uint8_t fhec_len = parameters->aos_has_fhec == AOS_HAS_FHEC ? FHECF_SIZE : 0;
-    uint16_t iz_len = parameters->aos_has_iz == AOS_HAS_IZ ? parameters->aos_iz_len : 0;
+    uint8_t  fhec_len = parameters->aos_has_fhec == AOS_HAS_FHEC ? FHECF_SIZE : 0;
+    uint16_t iz_len   = parameters->aos_has_iz == AOS_HAS_IZ ? parameters->aos_iz_len : 0;
     if (iz_len > MAX_IZ_LEN)
     {
         return CRYPTO_LIB_ERR_INVALID_AOS_IZ_LENGTH;
     }
-    uint8_t ocf_len = parameters->has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
-    uint8_t fecf_len = parameters->has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
+    uint8_t  ocf_len               = parameters->has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
+    uint8_t  fecf_len              = parameters->has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
     uint16_t expected_frame_length = AOS_BASE_PRIMARYHEADER_SIZE + fhec_len + SPI_LEN + iz_len + ocf_len + fecf_len;
     if (len_ingest < expected_frame_length || len_ingest > parameters->max_frame_size)
     {
@@ -1047,19 +1047,19 @@ static int32_t Crypto_AOS_Verify_Frame_Lengths(uint16_t len_ingest, const AOSGvc
 static int32_t Crypto_AOS_Process_Frame(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
                                         uint16_t *p_decrypted_length)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
-    uint8_t aad[1786];
-    uint16_t aad_len = 0;
-    uint8_t ecs_is_aead_algorithm = CRYPTO_FALSE;
-    uint32_t encryption_cipher = 0;
-    uint8_t iv_loc = 0;
-    int mac_loc = 0;
-    uint16_t pdu_len = 1;
-    uint8_t *p_new_dec_frame = NULL;
+    int32_t                       status = CRYPTO_LIB_SUCCESS;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len                 = 0;
+    uint8_t                       ecs_is_aead_algorithm   = CRYPTO_FALSE;
+    uint32_t                      encryption_cipher       = 0;
+    uint8_t                       iv_loc                  = 0;
+    int                           mac_loc                 = 0;
+    uint16_t                      pdu_len                 = 1;
+    uint8_t                      *p_new_dec_frame         = NULL;
     SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
-    uint8_t sa_service_type = -1;
-    uint16_t spi = -1;
-    uint8_t aos_hdr_len = AOS_BASE_PRIMARYHEADER_SIZE;
+    uint8_t                       sa_service_type         = -1;
+    uint16_t                      spi                     = -1;
+    uint8_t                       aos_hdr_len             = AOS_BASE_PRIMARYHEADER_SIZE;
     if (aos_current_managed_parameters_struct.aos_has_fhec == AOS_HAS_FHEC)
     {
         aos_hdr_len += FHECF_SIZE;
@@ -1805,11 +1805,11 @@ cleanup:
 
 static int32_t Crypto_AOS_Lookup_Header(const uint8_t *header, AOSGvcidManagedParameters_t *parameters)
 {
-    uint8_t tfvn = header[0] >> 6;
+    uint8_t  tfvn = header[0] >> 6;
     uint16_t scid = ((header[0] & 0x3F) << 2) | (header[1] >> 6);
-    uint8_t vcid = header[1] & 0x3F;
+    uint8_t  vcid = header[1] & 0x3F;
     return Crypto_Get_AOS_Managed_Parameters_For_Gvcid(tfvn, scid, vcid, aos_gvcid_managed_parameters_array,
-                                                        parameters);
+                                                       parameters);
 }
 
 static int32_t Crypto_AOS_ProcessSecurity_Internal(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
@@ -1838,8 +1838,8 @@ static int32_t Crypto_AOS_ProcessSecurity_Internal(uint8_t *p_ingest, uint16_t l
     }
 
     AOSGvcidManagedParameters_t parameters;
-    AosFhecPresent has_fhec;
-    int32_t status;
+    AosFhecPresent              has_fhec;
+    int32_t                     status;
     if (physical_fhec == NULL)
     {
         status = Crypto_AOS_Lookup_Header(p_ingest, &parameters);
@@ -1871,7 +1871,7 @@ static int32_t Crypto_AOS_ProcessSecurity_Internal(uint8_t *p_ingest, uint16_t l
         has_fhec = *physical_fhec;
     }
 
-    uint8_t header[AOS_BASE_PRIMARYHEADER_SIZE + FHECF_SIZE];
+    uint8_t        header[AOS_BASE_PRIMARYHEADER_SIZE + FHECF_SIZE];
     const uint8_t *verified_header = p_ingest;
     if (has_fhec == AOS_HAS_FHEC)
     {
@@ -1940,8 +1940,7 @@ int32_t Crypto_AOS_ProcessSecurity_WithFHEC(uint8_t *p_ingest, uint16_t len_inge
     {
         return CRYPTO_LIB_ERR_INVALID_FHECF;
     }
-    return Crypto_AOS_ProcessSecurity_Internal(p_ingest, len_ingest, pp_processed_frame, p_decrypted_length,
-                                               &has_fhec);
+    return Crypto_AOS_ProcessSecurity_Internal(p_ingest, len_ingest, pp_processed_frame, p_decrypted_length, &has_fhec);
 }
 
 /**

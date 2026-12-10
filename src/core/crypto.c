@@ -572,8 +572,8 @@ static uint8_t Crypto_FHECF_Gf_Div(uint8_t numerator, uint8_t divisor)
 static void Crypto_FHECF_Correct_Symbol(uint8_t *header, int position, uint8_t scaled_error)
 {
     static const uint8_t octet[] = {0, 0, 1, 1, 5, 5, 6, 6, 7, 7};
-    int degree = RS_DATA + RS_PARITY - 1 - position;
-    uint8_t error = Crypto_FHECF_Gf_Div(scaled_error, crypto_gf_exp[(6 * degree) % (GF_SIZE - 1)]);
+    int                  degree  = RS_DATA + RS_PARITY - 1 - position;
+    uint8_t              error   = Crypto_FHECF_Gf_Div(scaled_error, crypto_gf_exp[(6 * degree) % (GF_SIZE - 1)]);
     header[octet[position]] ^= error << ((position % 2 == 0) ? 4 : 0);
 }
 
@@ -592,7 +592,7 @@ int32_t Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len)
         return CRYPTO_LIB_ERR_INPUT_FRAME_TOO_SHORT_FOR_AOS_STANDARD;
     }
 
-    uint16_t received = ((uint16_t)header[6] << 8) | header[7];
+    uint16_t received  = ((uint16_t)header[6] << 8) | header[7];
     uint16_t remainder = received ^ Crypto_Calc_FHECF(header);
     if (remainder == 0)
     {
@@ -612,7 +612,7 @@ int32_t Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len)
 
     for (int i = 0; i < RS_DATA + RS_PARITY; i++)
     {
-        uint8_t x = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - i];
+        uint8_t x         = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - i];
         uint8_t x_squared = Crypto_gf_mul(x, x);
         if (syndrome[0] != 0 && Crypto_gf_mul(syndrome[0], x) == syndrome[1] &&
             Crypto_gf_mul(syndrome[1], x) == syndrome[2] && Crypto_gf_mul(syndrome[2], x) == syndrome[3])
@@ -623,11 +623,11 @@ int32_t Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len)
 
         for (int j = i + 1; j < RS_DATA + RS_PARITY; j++)
         {
-            uint8_t y = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - j];
+            uint8_t y         = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - j];
             uint8_t y_squared = Crypto_gf_mul(y, y);
             // For the trial locations, S6 = a + b and S7 = a*x + b*y.
-            uint8_t a = Crypto_FHECF_Gf_Div(syndrome[1] ^ Crypto_gf_mul(syndrome[0], y), x ^ y);
-            uint8_t b = syndrome[0] ^ a;
+            uint8_t a   = Crypto_FHECF_Gf_Div(syndrome[1] ^ Crypto_gf_mul(syndrome[0], y), x ^ y);
+            uint8_t b   = syndrome[0] ^ a;
             uint8_t ax2 = Crypto_gf_mul(a, x_squared);
             uint8_t by2 = Crypto_gf_mul(b, y_squared);
             if (a != 0 && b != 0 && (ax2 ^ by2) == syndrome[2] &&
