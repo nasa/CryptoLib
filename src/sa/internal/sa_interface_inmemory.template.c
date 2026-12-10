@@ -1935,7 +1935,11 @@ static int32_t sa_setIV(uint16_t spi, char *iv)
     }
 
     SecurityAssociation_t *sa;
-    sa_get_from_spi(spi, &sa);
+    status = sa_get_from_spi(spi, &sa);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return status;
+    }
 
     if (sa->iv_len < iv_len) // make sure it wont underflow
     {

@@ -1120,6 +1120,7 @@ int32_t Crypto_Process_Extended_Procedure_Pdu(TC_t *tc_sdls_processed_frame, uin
     if (tc_sdls_processed_frame == NULL)
     {
         status = CRYPTO_LIB_ERR_NULL_BUFFER;
+        return status;
     }
     // Validate correct SA for EPs
     uint8_t valid_ep_sa = CRYPTO_FALSE;

@@ -43,6 +43,10 @@ extern "C"
 #include "crypto.h"
 #include "crypto_config.h"
 
+#ifndef STANDALONE_TCP
+#define STANDALONE_TCP 1
+#endif
+
 /*
 ** Configuration
 */
