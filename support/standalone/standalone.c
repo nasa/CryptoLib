@@ -470,12 +470,12 @@ int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t
         return CRYPTO_LIB_ERR_NULL_BUFFER;
     }
 
-    *out_length = 0;
-    uint8_t vcid = tc_vcid;
+    *out_length                     = 0;
+    uint8_t                    vcid = tc_vcid;
     TCGvcidManagedParameters_t parameters;
-    int32_t status = Crypto_Get_TC_Managed_Parameters_For_Gvcid(
-        0, CRYPTO_STANDALONE_FRAMING_SCID, vcid & crypto_config_tc.vcid_bitmask, tc_gvcid_managed_parameters_array,
-        &parameters);
+    int32_t                    status = Crypto_Get_TC_Managed_Parameters_For_Gvcid(0, CRYPTO_STANDALONE_FRAMING_SCID,
+                                                                                   vcid & crypto_config_tc.vcid_bitmask,
+                                                                                   tc_gvcid_managed_parameters_array, &parameters);
     if (status != CRYPTO_LIB_SUCCESS)
     {
         return status;
@@ -485,9 +485,9 @@ int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t
     {
         header_length += TC_SEGMENT_HDR_SIZE;
     }
-    uint16_t fecf_length = parameters.has_fecf == TC_HAS_FECF ? FECF_SIZE : 0;
+    uint16_t fecf_length    = parameters.has_fecf == TC_HAS_FECF ? FECF_SIZE : 0;
     uint16_t payload_length = DYNAMIC_LENGTHS ? in_length : CRYPTO_STANDALONE_FRAMING_TC_DATA_LEN;
-    uint32_t framed_length = (uint32_t)header_length + payload_length + fecf_length;
+    uint32_t framed_length  = (uint32_t)header_length + payload_length + fecf_length;
     if (framed_length > out_capacity || framed_length > TC_MAX_FRAME_SIZE ||
         framed_length > parameters.max_frame_size || in_length > payload_length)
     {
@@ -712,12 +712,12 @@ static void crypto_standalone_forward_tm_pdu(const uint8_t *pdu, size_t remainin
 {
     while (remaining >= 2)
     {
-        int telemetry = pdu[0] == 0x08 || pdu[0] == 0x09 || (pdu[0] == 0x0F && pdu[1] == 0xFD);
+        int telemetry   = pdu[0] == 0x08 || pdu[0] == 0x09 || (pdu[0] == 0x0F && pdu[1] == 0xFD);
         int idle_packet = pdu[0] == 0x07 && pdu[1] == 0xFF;
-        int idle_frame = (pdu[0] == 0xFF && (pdu[1] == 0x48 || pdu[1] == 0xFF)) ||
+        int idle_frame  = (pdu[0] == 0xFF && (pdu[1] == 0x48 || pdu[1] == 0xFF)) ||
                          ((pdu[0] == 0x00 || pdu[0] == 0x02) && pdu[1] == 0x00);
         size_t packet_length;
-        int forward = 1;
+        int    forward = 1;
 
         if (telemetry || idle_packet)
         {
@@ -761,8 +761,8 @@ static void crypto_standalone_forward_tm_pdu(const uint8_t *pdu, size_t remainin
         }
         if (forward)
         {
-            ssize_t sent = sendto(write_sock->sockfd, pdu, packet_length, 0,
-                                  (struct sockaddr *)&write_sock->saddr, sizeof(write_sock->saddr));
+            ssize_t sent = sendto(write_sock->sockfd, pdu, packet_length, 0, (struct sockaddr *)&write_sock->saddr,
+                                  sizeof(write_sock->saddr));
             if (sent != (ssize_t)packet_length)
             {
                 fprintf(stderr, "crypto_standalone_tm_process - Reply error %zd\n", sent);
@@ -785,9 +785,9 @@ void *crypto_standalone_tm_process(void *socks)
     udp_info_t      *tm_read_sock  = &tm_socks->read;
     udp_info_t      *tm_write_sock = &tm_socks->write;
 
-    uint8_t  tm_process_in[TM_CADU_SIZE]; // Accounts for ASM automatically based on #def
-    int      tm_process_len = 0;
-    TM_t    *tm_ptr         = malloc(sizeof(TM_t));
+    uint8_t tm_process_in[TM_CADU_SIZE]; // Accounts for ASM automatically based on #def
+    int     tm_process_len = 0;
+    TM_t   *tm_ptr         = malloc(sizeof(TM_t));
     if (tm_ptr == NULL)
     {
         close(tm_read_sock->sockfd);
@@ -831,8 +831,8 @@ void *crypto_standalone_tm_process(void *socks)
                 continue;
             }
             crypto_standalone_tm_debug_process(tm_process_in);
-            status = Crypto_TM_ProcessSecurity(tm_process_in + TM_ASM_LENGTH, tm_process_len - TM_ASM_LENGTH,
-                                               tm_ptr, &tm_out_len);
+            status = Crypto_TM_ProcessSecurity(tm_process_in + TM_ASM_LENGTH, tm_process_len - TM_ASM_LENGTH, tm_ptr,
+                                               &tm_out_len);
 #else
             status = Crypto_TM_ProcessSecurity(tm_process_in, tm_process_len, tm_ptr, &tm_out_len);
 #endif

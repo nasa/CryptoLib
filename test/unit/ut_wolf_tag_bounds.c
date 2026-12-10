@@ -42,10 +42,9 @@ UTEST(WOLF_TAG_BOUNDS, AEAD_HONORS_DISABLED_AAD)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS,
               cryptography_aead_encrypt(ciphertext, sizeof(ciphertext), input, sizeof(input), key, sizeof(key), NULL,
                                         iv, sizeof(iv), mac, sizeof(mac), NULL, 0, 1, 1, 0, &ecs, &acs, NULL));
-    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
-              cryptography_aead_decrypt(output, sizeof(output), ciphertext, sizeof(ciphertext), key, sizeof(key), NULL,
-                                        iv, sizeof(iv), mac, sizeof(mac), unused_aad, sizeof(unused_aad), 1, 1, 0,
-                                        &ecs, &acs, NULL));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, cryptography_aead_decrypt(output, sizeof(output), ciphertext, sizeof(ciphertext), key,
+                                                            sizeof(key), NULL, iv, sizeof(iv), mac, sizeof(mac),
+                                                            unused_aad, sizeof(unused_aad), 1, 1, 0, &ecs, &acs, NULL));
     ASSERT_EQ(0, memcmp(input, output, sizeof(input)));
 }
 

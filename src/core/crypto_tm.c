@@ -2007,9 +2007,9 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
     // Local Variables
     int32_t                       status = CRYPTO_LIB_SUCCESS;
     uint8_t                       aad[1786];
-    uint16_t                      aad_len  = 0;
-    uint16_t                      byte_idx = 0;
-    uint8_t                       ecs_is_aead_algorithm = CRYPTO_FALSE;
+    uint16_t                      aad_len                 = 0;
+    uint16_t                      byte_idx                = 0;
+    uint8_t                       ecs_is_aead_algorithm   = CRYPTO_FALSE;
     uint32_t                      encryption_cipher       = 0;
     uint8_t                       iv_loc                  = 0;
     int                           mac_loc                 = 0;
@@ -2277,7 +2277,8 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
                                       p_decrypted_length);
         if (status == CRYPTO_LIB_SUCCESS)
         {
-            Crypto_Set_FSR_From_OCF(pp_processed_frame->tm_sec_trailer.ocf, pp_processed_frame->tm_sec_trailer.ocf_field_len);
+            Crypto_Set_FSR_From_OCF(pp_processed_frame->tm_sec_trailer.ocf,
+                                    pp_processed_frame->tm_sec_trailer.ocf_field_len);
         }
     }
 

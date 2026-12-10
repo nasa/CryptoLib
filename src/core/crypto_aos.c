@@ -1036,8 +1036,8 @@ int32_t Crypto_AOS_Verify_Frame_Lengths(uint16_t len_ingest)
     {
         return CRYPTO_LIB_ERR_INVALID_AOS_IZ_LENGTH;
     }
-    uint8_t  ocf_len  = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
-    uint8_t  fecf_len = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
+    uint8_t  ocf_len               = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
+    uint8_t  fecf_len              = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
     uint16_t expected_frame_length = AOS_MIN_SIZE + fhec_len + SPI_LEN + iz_len + ocf_len + fecf_len;
     if (len_ingest < expected_frame_length || len_ingest > aos_current_managed_parameters_struct.max_frame_size)
     {
@@ -1060,9 +1060,9 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     // Local Variables
     int32_t                       status = CRYPTO_LIB_SUCCESS;
     uint8_t                       aad[1786];
-    uint16_t                      aad_len  = 0;
-    uint16_t                      byte_idx = 0;
-    uint8_t                       ecs_is_aead_algorithm = CRYPTO_FALSE;
+    uint16_t                      aad_len                 = 0;
+    uint16_t                      byte_idx                = 0;
+    uint8_t                       ecs_is_aead_algorithm   = CRYPTO_FALSE;
     uint32_t                      encryption_cipher       = 0;
     uint8_t                       iv_loc                  = 0;
     int                           mac_loc                 = 0;
@@ -1266,11 +1266,10 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     }
 
     // byte_idx is past the SPI, including any FHEC and insert zone.
-    uint16_t ocf_len  = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
-    uint16_t fecf_len = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
-    uint32_t layout_end =
-        (uint32_t)byte_idx + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len +
-        ocf_len + fecf_len;
+    uint16_t ocf_len    = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
+    uint16_t fecf_len   = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
+    uint32_t layout_end = (uint32_t)byte_idx + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len +
+                          sa_ptr->stmacf_len + ocf_len + fecf_len;
     if (layout_end > len_ingest || layout_end > aos_current_managed_parameters_struct.max_frame_size)
     {
         return CRYPTO_LIB_ERR_AOS_FRAME_LENGTH_UNDERFLOW;

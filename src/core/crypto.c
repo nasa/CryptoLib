@@ -1610,15 +1610,15 @@ void Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len)
         return;
     }
     Telemetry_Frame_Ocf_Fsr_t temp_report = {0};
-    temp_report.cwt   = (ocf[0] >> 7) & 0x01;
-    temp_report.fvn   = (ocf[0] >> 4) & 0x07;
-    temp_report.af    = (ocf[0] >> 3) & 0x01;
-    temp_report.bsnf  = (ocf[0] >> 2) & 0x01;
-    temp_report.bmacf = (ocf[0] >> 1) & 0x01;
-    temp_report.bsaf  = ocf[0] & 0x01;
-    temp_report.lspi  = ((uint16_t)ocf[1] << 8) | ocf[2];
-    temp_report.snval = ocf[3];
-    report = temp_report;
+    temp_report.cwt                       = (ocf[0] >> 7) & 0x01;
+    temp_report.fvn                       = (ocf[0] >> 4) & 0x07;
+    temp_report.af                        = (ocf[0] >> 3) & 0x01;
+    temp_report.bsnf                      = (ocf[0] >> 2) & 0x01;
+    temp_report.bmacf                     = (ocf[0] >> 1) & 0x01;
+    temp_report.bsaf                      = ocf[0] & 0x01;
+    temp_report.lspi                      = ((uint16_t)ocf[1] << 8) | ocf[2];
+    temp_report.snval                     = ocf[3];
+    report                                = temp_report;
 #ifdef DEBUG
     Crypto_fsrPrint(&report);
 #endif
@@ -1635,13 +1635,13 @@ uint32_t Crypto_Get_FSR(void)
 {
     uint32_t fsr;
     fsr = ((uint32_t)report.cwt << 31) | // bit(s) 1
-          (report.fvn << 28) |   // bit(s) 2-4
-          (report.af << 27) |    // bit(s) 5
-          (report.bsnf << 26) |  // bit(s) 6
-          (report.bmacf << 25) | // bit(s) 7
-          (report.bsaf << 24) |  // bit(s) 8
-          (report.lspi << 8) |   // bit(s) 9-24
-          (report.snval << 0);   // bit(s) 25-32
+          (report.fvn << 28) |           // bit(s) 2-4
+          (report.af << 27) |            // bit(s) 5
+          (report.bsnf << 26) |          // bit(s) 6
+          (report.bmacf << 25) |         // bit(s) 7
+          (report.bsaf << 24) |          // bit(s) 8
+          (report.lspi << 8) |           // bit(s) 9-24
+          (report.snval << 0);           // bit(s) 25-32
     return fsr;
 }
 

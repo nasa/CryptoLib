@@ -1683,8 +1683,8 @@ int32_t Crypto_TC_Prep_AAD(TC_t *tc_sdls_processed_frame, uint8_t fecf_len, uint
                            uint8_t segment_hdr_len, uint8_t *ingest, uint8_t **aad)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    *aad_len = 0;
-    *aad     = NULL;
+    *aad_len       = 0;
+    *aad           = NULL;
 
     if ((sa_service_type == SA_AUTHENTICATION) || (sa_service_type == SA_AUTHENTICATED_ENCRYPTION))
     {
