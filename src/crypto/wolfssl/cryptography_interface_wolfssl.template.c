@@ -592,8 +592,11 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     authenticate_bool = authenticate_bool;
     if (authenticate_bool && (mac == NULL || mac_size == 0 || mac_size > 16))
         return CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR;
-    aad_bool = aad_bool;
-    sa_ptr   = sa_ptr;
+    if (aad_bool == CRYPTO_FALSE)
+    {
+        aad     = NULL;
+        aad_len = 0;
+    }
 
 #ifdef DEBUG
     printf("cryptography_aead_decrypt \n");

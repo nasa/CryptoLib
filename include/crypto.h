@@ -170,7 +170,7 @@ int32_t Crypto_TC_Set_IV(SecurityAssociation_t *sa_ptr, uint8_t *p_new_enc_frame
 
 // OCF
 uint32_t Crypto_Get_FSR(void);
-void     Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, SecurityAssociation_t *sa_ptr);
+void     Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len);
 
 // Telemetry (TM)
 extern int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest);

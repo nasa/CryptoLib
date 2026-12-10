@@ -1032,6 +1032,10 @@ int32_t Crypto_AOS_Verify_Frame_Lengths(uint16_t len_ingest)
     uint16_t iz_len   = aos_current_managed_parameters_struct.aos_has_iz == AOS_HAS_IZ
                             ? aos_current_managed_parameters_struct.aos_iz_len
                             : 0;
+    if (iz_len > MAX_IZ_LEN)
+    {
+        return CRYPTO_LIB_ERR_INVALID_AOS_IZ_LENGTH;
+    }
     uint8_t  ocf_len  = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
     uint8_t  fecf_len = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
     uint16_t expected_frame_length = AOS_MIN_SIZE + fhec_len + SPI_LEN + iz_len + ocf_len + fecf_len;
@@ -1058,7 +1062,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     uint8_t                       aad[1786];
     uint16_t                      aad_len  = 0;
     uint16_t                      byte_idx = 0;
-    uint8_t                       ecs_is_aead_algorithm;
+    uint8_t                       ecs_is_aead_algorithm = CRYPTO_FALSE;
     uint32_t                      encryption_cipher       = 0;
     uint8_t                       iv_loc                  = 0;
     int                           mac_loc                 = 0;
@@ -1261,8 +1265,13 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         return status;
     }
 
-    if (len_ingest <
-        aos_hdr_len + Crypto_Get_Security_Header_Length(sa_ptr) + Crypto_Get_Security_Trailer_Length(sa_ptr))
+    // byte_idx is past the SPI, including any FHEC and insert zone.
+    uint16_t ocf_len  = aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF ? OCF_SIZE : 0;
+    uint16_t fecf_len = aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF ? FECF_SIZE : 0;
+    uint32_t layout_end =
+        (uint32_t)byte_idx + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len +
+        ocf_len + fecf_len;
+    if (layout_end > len_ingest || layout_end > aos_current_managed_parameters_struct.max_frame_size)
     {
         return CRYPTO_LIB_ERR_AOS_FRAME_LENGTH_UNDERFLOW;
     }
@@ -1455,6 +1464,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     memcpy(p_new_dec_frame + byte_idx, &(p_ingest[byte_idx]), sa_ptr->shsnf_len);
     byte_idx += sa_ptr->shsnf_len;
 
+    pp_processed_frame->aos_sec_header.pad = 0;
     for (int i = 0; i < sa_ptr->shplf_len; i++)
     {
         pp_processed_frame->aos_sec_header.pad = (pp_processed_frame->aos_sec_header.pad << 8) | p_ingest[byte_idx + i];
@@ -1467,8 +1477,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #endif
         status = CRYPTO_LIB_ERR_PARSED_PADDING;
         mc_if->mc_log(status);
-        free(p_new_dec_frame);
-        return status;
+        goto cleanup;
     }
     memcpy(p_new_dec_frame + byte_idx, &(p_ingest[byte_idx]), sa_ptr->shplf_len);
     byte_idx += sa_ptr->shplf_len;
@@ -1486,49 +1495,11 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
      * byte_idx is now at start of pdu / encrypted data
      **/
 
-    // Calculate size of the protocol data unit
-    // NOTE: This size itself is not the length for authentication
+    pdu_len = aos_current_managed_parameters_struct.max_frame_size - layout_end;
+    mac_loc = byte_idx + pdu_len;
 
-    /*
-    ** CCSDS 732.0-B-4 Section The AOS Transfer Frame Data Field
-    ** The Data Field contains user data and occupies the central part of the Transfer Frame.
-    ** The optional Operations Control Field and the Frame Error Control Field, if present,
-    ** are not part of the Data Field.
-    */
-    pdu_len = aos_current_managed_parameters_struct.max_frame_size - byte_idx - sa_ptr->stmacf_len;
-
-    /*
-    ** CCSDS 732.0-B-4 Section 4.1.5 - Operational Control Field (OCF)
-    ** The OCF contains real-time Control Commands, reports, or status that may be required for
-    ** the operation of the AOS Space Data Link Protocol.
-    */
-    if (aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
-    {
-        pdu_len -= 4;
-    }
-
-    /*
-    ** CCSDS 732.0-B-4 Section 4.1.6 - Frame Error Control Field (FECF)
-    ** The FECF shall contain a sequence of 16 parity bits for error detection.
-    */
-    if (aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF)
-    {
-        pdu_len -= 2;
-    }
-
-    if (pdu_len >= aos_current_managed_parameters_struct.max_frame_size)
-    {
-        return CRYPTO_LIB_ERR_AOS_FRAME_LENGTH_UNDERFLOW;
-    }
-
-    // If MAC exists, comes immediately after pdu
-    if (sa_ptr->stmacf_len > 0)
-    {
-        mac_loc = byte_idx + pdu_len;
-        memcpy((pp_processed_frame->aos_sec_trailer.mac + (MAC_SIZE - sa_ptr->stmacf_len)), &(p_ingest[mac_loc]),
-               sa_ptr->stmacf_len);
-    }
-    Crypto_Set_FSR(p_ingest, byte_idx, pdu_len, sa_ptr);
+    // The OCF follows the MAC on the wire, including any PDU padding.
+    const uint8_t *ocf = ocf_len != 0 ? p_ingest + mac_loc + sa_ptr->stmacf_len : NULL;
 
 #ifdef AOS_DEBUG
     printf(KYEL "Index / data location starts at: %d\n" RESET, byte_idx);
@@ -1545,28 +1516,18 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     }
 #endif
 
-    // Increment IV/ARSN
-    memcpy((pp_processed_frame->aos_sec_header.iv + (sa_ptr->iv_len - sa_ptr->shivf_len)),
-           &(p_ingest[aos_hdr_len + SPI_LEN]), sa_ptr->shivf_len);
-
     // Handle non-transmitted IV increment case (transmitted-portion roll-over)
     status = Crypto_AOS_Nontransmitted_IV_Increment(sa_ptr, pp_processed_frame);
     if (status != CRYPTO_LIB_SUCCESS)
     {
-        free(p_new_dec_frame);
-        return status;
+        goto cleanup;
     }
-
-    // Parse transmitted portion of ARSN
-    memcpy((pp_processed_frame->aos_sec_header.sn + (sa_ptr->arsn_len - sa_ptr->shsnf_len)),
-           &(p_ingest[aos_hdr_len + SPI_LEN + sa_ptr->shivf_len]), sa_ptr->shsnf_len);
 
     // Handle non-transmitted SN increment case (transmitted-portion roll-over)
     status = Crypto_AOS_Nontransmitted_SN_Increment(sa_ptr, pp_processed_frame);
     if (status != CRYPTO_LIB_SUCCESS)
     {
-        free(p_new_dec_frame);
-        return status;
+        goto cleanup;
     }
 
     // Get Key
@@ -1582,15 +1543,13 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
-                free(p_new_dec_frame);
-                return status;
+                goto cleanup;
             }
             if (ekp->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
-                free(p_new_dec_frame);
-                return status;
+                goto cleanup;
             }
         }
     }
@@ -1603,15 +1562,13 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
-                free(p_new_dec_frame);
-                return status;
+                goto cleanup;
             }
             if (akp->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
-                free(p_new_dec_frame);
-                return status;
+                goto cleanup;
             }
         }
     }
@@ -1640,14 +1597,13 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
         // CCSDS 355.0-B-2 Section 4.2.3.4 - Authentication bit mask must be sufficient for AAD
         if (sa_ptr->abm_len < aad_len)
         {
-            free(p_new_dec_frame); // Add cleanup
             status = CRYPTO_LIB_ERR_ABM_TOO_SHORT_FOR_AAD;
 #ifdef MAC_DEBUG
             printf(KRED "Error: ABM length %d is shorter than required AAD length %d\n" RESET, sa_ptr->abm_len,
                    aad_len);
 #endif
             mc_if->mc_log(status);
-            return status;
+            goto cleanup;
         }
 
         // Use ingest and abm to create aad
@@ -1669,17 +1625,11 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 #ifdef DEBUG
         printf(KRED "Error: SA Not Operational \n" RESET);
 #endif
-        free(p_new_dec_frame); // Add cleanup
-        return CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL;
+        status = CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL;
+        goto cleanup;
     }
 
-    uint32_t padding = 0;
-    for (int i = 0; i < sa_ptr->shplf_len; i++)
-    {
-        padding |= p_ingest[aos_hdr_len + aos_current_managed_parameters_struct.aos_iz_len + SPI_LEN +
-                            sa_ptr->shivf_len + sa_ptr->shsnf_len + i]
-                   << (8 * (sa_ptr->shplf_len - 1 - i));
-    }
+    uint32_t padding = pp_processed_frame->aos_sec_header.pad;
 
     if (sa_service_type != SA_PLAINTEXT && ecs_is_aead_algorithm == CRYPTO_TRUE)
     {
@@ -1744,9 +1694,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 
         if (status != CRYPTO_LIB_SUCCESS)
         {
-            free(p_new_dec_frame); // Add cleanup
             mc_if->mc_log(status);
-            return status;
+            goto cleanup;
         }
     }
 
@@ -1775,9 +1724,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 
             if (status != CRYPTO_LIB_SUCCESS)
             {
-                free(p_new_dec_frame); // Add cleanup
                 mc_if->mc_log(status);
-                return status;
+                goto cleanup;
             }
         }
         if (sa_service_type == SA_ENCRYPTION || sa_service_type == SA_AUTHENTICATED_ENCRYPTION)
@@ -1787,10 +1735,9 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
                 // Check that key length to be used emets the algorithm requirement
                 if ((int32_t)ekp->key_len != Crypto_Get_ECS_Algo_Keylen(sa_ptr->ecs))
                 {
-                    free(p_new_dec_frame); // Add cleanup
                     status = CRYPTO_LIB_ERR_KEY_LENGTH_ERROR;
                     mc_if->mc_log(status);
-                    return status;
+                    goto cleanup;
                 }
             }
 
@@ -1809,9 +1756,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 
             if (status != CRYPTO_LIB_SUCCESS)
             {
-                free(p_new_dec_frame); // Add cleanup
                 mc_if->mc_log(status);
-                return status;
+                goto cleanup;
             }
         }
     }
@@ -1825,8 +1771,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 
     if (padding > pdu_len)
     {
-        free(p_new_dec_frame);
-        return CRYPTO_LIB_ERR_PARSED_PADDING;
+        status = CRYPTO_LIB_ERR_PARSED_PADDING;
+        goto cleanup;
     }
 
     // Now that MAC has been verified, check IV & ARSN if applicable
@@ -1834,9 +1780,8 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     if (status != CRYPTO_LIB_SUCCESS)
     {
         // Crypto_TC_Safe_Free_Ptr(aad);
-        free(p_new_dec_frame);
         mc_if->mc_log(status);
-        return status; // Cryptography IF call failed, return.
+        goto cleanup;
     }
 
 #ifdef AOS_DEBUG
@@ -1857,7 +1802,6 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
 
 #ifdef AOS_DEBUG
     printf(KYEL "\nPadding Detected: %d\n", padding);
-    uint8_t fecf_len = aos_current_managed_parameters_struct.has_fecf ? FECF_SIZE : 0;
     memmove(&p_new_dec_frame[aos_current_managed_parameters_struct.max_frame_size - padding - fecf_len],
             &p_new_dec_frame[aos_current_managed_parameters_struct.max_frame_size - fecf_len], fecf_len);
     if (sa_ptr->ecs == CRYPTO_CIPHER_AES256_CBC || sa_ptr->ecs == CRYPTO_CIPHER_AES256_CBC_MAC)
@@ -1934,39 +1878,32 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     // PDU
     memcpy(pp_processed_frame->aos_pdu, &p_new_dec_frame[byte_idx], pdu_len - padding);
     pp_processed_frame->aos_pdu_len = pdu_len - padding;
-    byte_idx += pdu_len - padding;
 
     // Security Trailer
     for (int i = 0; i < sa_ptr->stmacf_len; i++)
     {
         memcpy(pp_processed_frame->aos_sec_trailer.mac + i, &p_ingest[mac_loc + i], 1);
     }
-    byte_idx += sa_ptr->stmacf_len;
     pp_processed_frame->aos_sec_trailer.mac_field_len = sa_ptr->stmacf_len;
 
-    if (aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
+    if (ocf != NULL)
     {
-        for (int i = 0; i < OCF_SIZE; i++)
-        {
-            memcpy(pp_processed_frame->aos_sec_trailer.ocf + i, &p_ingest[byte_idx + i], 1);
-        }
-        byte_idx += OCF_SIZE;
-        pp_processed_frame->aos_sec_trailer.ocf_field_len = OCF_SIZE;
+        memcpy(pp_processed_frame->aos_sec_trailer.ocf, ocf, ocf_len);
     }
-    else
-    {
-        pp_processed_frame->aos_sec_trailer.ocf_field_len = 0;
-    }
+    pp_processed_frame->aos_sec_trailer.ocf_field_len = ocf_len;
     if (aos_current_managed_parameters_struct.has_fecf == AOS_HAS_FECF)
     {
         pp_processed_frame->aos_sec_trailer.fecf = (uint16_t)(p_ingest[len_ingest - 2] << 8) | p_ingest[len_ingest - 1];
     }
-    free(p_new_dec_frame);
+    Crypto_Set_FSR_From_OCF(pp_processed_frame->aos_sec_trailer.ocf, pp_processed_frame->aos_sec_trailer.ocf_field_len);
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_AOS_ProcessSecurity END -----\n" RESET);
 #endif
     mc_if->mc_log(status);
+
+cleanup:
+    free(p_new_dec_frame);
     return status;
 }
 

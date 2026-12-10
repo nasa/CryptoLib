@@ -2009,7 +2009,7 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
     uint8_t                       aad[1786];
     uint16_t                      aad_len  = 0;
     uint16_t                      byte_idx = 0;
-    uint8_t                       ecs_is_aead_algorithm;
+    uint8_t                       ecs_is_aead_algorithm = CRYPTO_FALSE;
     uint32_t                      encryption_cipher       = 0;
     uint8_t                       iv_loc                  = 0;
     int                           mac_loc                 = 0;
@@ -2161,23 +2161,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
 
     if (status == CRYPTO_LIB_SUCCESS)
     {
-        // Accio buffer
-        p_new_dec_frame = (uint8_t *)calloc(1, (len_ingest) * sizeof(uint8_t));
-        if (!p_new_dec_frame)
-        {
-#ifdef DEBUG
-            printf(KRED "Error: Calloc for decrypted output buffer failed! \n" RESET);
-#endif
-            status = CRYPTO_LIB_ERROR;
-        }
-    }
-
-    if (status == CRYPTO_LIB_SUCCESS)
-    {
-        // Copy over TM Primary Header (6 bytes),Secondary (if present)
-        // If present, the TF Secondary Header will follow the TF PriHdr
-        memcpy(p_new_dec_frame, &p_ingest[0], 6 + secondary_hdr_len);
-
         // Byte_idx is still set to just past the SPI
         // If IV is present, note location
         if (sa_ptr->iv_len > 0)
@@ -2194,7 +2177,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         status = Crypto_TM_Nontransmitted_IV_Increment(sa_ptr, pp_processed_frame);
         if (status != CRYPTO_LIB_SUCCESS)
         {
-            free(p_new_dec_frame);
             return status;
         }
 
@@ -2207,10 +2189,10 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         status = Crypto_TM_Nontransmitted_SN_Increment(sa_ptr, pp_processed_frame);
         if (status != CRYPTO_LIB_SUCCESS)
         {
-            free(p_new_dec_frame);
             return status;
         }
 
+        pp_processed_frame->tm_sec_header.pad = 0;
         for (int i = 0; i < sa_ptr->shplf_len; i++)
         {
             pp_processed_frame->tm_sec_header.pad =
@@ -2224,7 +2206,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
 #endif
             status = CRYPTO_LIB_ERR_PARSED_PADDING;
             mc_if->mc_log(status);
-            free(p_new_dec_frame);
             return status;
         }
         byte_idx += sa_ptr->shplf_len;
@@ -2249,19 +2230,15 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         {
             status = CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
             mc_if->mc_log(status);
-            free(p_new_dec_frame);
             return status;
         }
 
         Crypto_TM_Process_Debug_Print(byte_idx, pdu_len, sa_ptr);
 
-        Crypto_Set_FSR(p_ingest, byte_idx, pdu_len, sa_ptr);
-
         // Get Key
         status = Crypto_TM_Get_Keys(&ekp, &akp, sa_ptr);
         if (status != CRYPTO_LIB_SUCCESS)
         {
-            free(p_new_dec_frame);
             return status;
         }
     }
@@ -2273,20 +2250,35 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
          **/
 
         // Parse MAC, prepare AAD
-        Crypto_TM_Parse_Mac_Prep_AAD(sa_service_type, p_ingest, mac_loc, sa_ptr, &aad_len, byte_idx, aad);
+        status = Crypto_TM_Parse_Mac_Prep_AAD(sa_service_type, p_ingest, mac_loc, sa_ptr, &aad_len, byte_idx, aad);
+        if (status != CRYPTO_LIB_SUCCESS)
+        {
+            return status;
+        }
 
         if (sa_ptr->sa_state != SA_OPERATIONAL)
         {
 #ifdef DEBUG
             printf(KRED "Error: SA Not Operational \n" RESET);
 #endif
-            free(p_new_dec_frame);
             return CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL;
         }
 
+        p_new_dec_frame = calloc(1, len_ingest);
+        if (p_new_dec_frame == NULL)
+        {
+            return CRYPTO_LIB_ERROR;
+        }
+        memcpy(p_new_dec_frame, p_ingest, TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len);
+
+        // Crypto_TM_Do_Decrypt owns the temporary buffer.
         status = Crypto_TM_Do_Decrypt(sa_service_type, sa_ptr, ecs_is_aead_algorithm, byte_idx, p_new_dec_frame,
                                       pdu_len, p_ingest, ekp, akp, iv_loc, mac_loc, aad_len, aad, pp_processed_frame,
                                       p_decrypted_length);
+        if (status == CRYPTO_LIB_SUCCESS)
+        {
+            Crypto_Set_FSR_From_OCF(pp_processed_frame->tm_sec_trailer.ocf, pp_processed_frame->tm_sec_trailer.ocf_field_len);
+        }
     }
 
     return status;

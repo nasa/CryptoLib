@@ -1596,38 +1596,32 @@ int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr)
 }
 
 /**
- * @brief: Function: Crypto_Set_FSR
+ * @brief: Function: Crypto_Set_FSR_From_OCF
  * Sets the Frame Security Report
- * @param p_ingest: uint8_t*
- * @param byte_idx: uint16_t
- * @param pdu_len: uint16_t
- * @param sa_ptr: SecurityAssociation_t*
+ * @param ocf: OCF from a successfully processed frame
+ * @param ocf_len: Length of the OCF
  *
  * CCSDS Compliance: CCSDS 355.0-B-2 Section 3.5.2 (Alarms Reporting)
  **/
-void Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, SecurityAssociation_t *sa_ptr)
+void Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len)
 {
-    if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF ||
-        aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
+    if (ocf == NULL || ocf_len != OCF_SIZE)
     {
-        Telemetry_Frame_Ocf_Fsr_t temp_report;
-        byte_idx += (pdu_len + sa_ptr->stmacf_len);
-        temp_report.cwt   = (p_ingest[byte_idx] >> 7) & 0x01;
-        temp_report.fvn   = (p_ingest[byte_idx] >> 4) & 0x07;
-        temp_report.af    = (p_ingest[byte_idx] >> 3) & 0x01;
-        temp_report.bsnf  = (p_ingest[byte_idx] >> 2) & 0x01;
-        temp_report.bmacf = (p_ingest[byte_idx] >> 1) & 0x01;
-        temp_report.bsaf  = (p_ingest[byte_idx] & 0x01);
-        byte_idx += 1;
-        temp_report.lspi = (p_ingest[byte_idx] << 8) | (p_ingest[byte_idx + 1]);
-        byte_idx += 2;
-        temp_report.snval = (p_ingest[byte_idx]);
-        byte_idx++;
-        report = temp_report;
-#ifdef DEBUG
-        Crypto_fsrPrint(&report);
-#endif
+        return;
     }
+    Telemetry_Frame_Ocf_Fsr_t temp_report = {0};
+    temp_report.cwt   = (ocf[0] >> 7) & 0x01;
+    temp_report.fvn   = (ocf[0] >> 4) & 0x07;
+    temp_report.af    = (ocf[0] >> 3) & 0x01;
+    temp_report.bsnf  = (ocf[0] >> 2) & 0x01;
+    temp_report.bmacf = (ocf[0] >> 1) & 0x01;
+    temp_report.bsaf  = ocf[0] & 0x01;
+    temp_report.lspi  = ((uint16_t)ocf[1] << 8) | ocf[2];
+    temp_report.snval = ocf[3];
+    report = temp_report;
+#ifdef DEBUG
+    Crypto_fsrPrint(&report);
+#endif
 }
 
 /**
@@ -1640,7 +1634,7 @@ void Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, Secu
 uint32_t Crypto_Get_FSR(void)
 {
     uint32_t fsr;
-    fsr = (report.cwt << 31) |   // bit(s) 1
+    fsr = ((uint32_t)report.cwt << 31) | // bit(s) 1
           (report.fvn << 28) |   // bit(s) 2-4
           (report.af << 27) |    // bit(s) 5
           (report.bsnf << 26) |  // bit(s) 6

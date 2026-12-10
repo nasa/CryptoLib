@@ -1682,8 +1682,9 @@ int32_t Crypto_TC_Prep_AAD(TC_t *tc_sdls_processed_frame, uint8_t fecf_len, uint
                            uint8_t ecs_is_aead_algorithm, uint16_t *aad_len, SecurityAssociation_t *sa_ptr,
                            uint8_t segment_hdr_len, uint8_t *ingest, uint8_t **aad)
 {
-    int32_t  status       = CRYPTO_LIB_SUCCESS;
-    uint16_t aad_len_temp = *aad_len;
+    int32_t status = CRYPTO_LIB_SUCCESS;
+    *aad_len = 0;
+    *aad     = NULL;
 
     if ((sa_service_type == SA_AUTHENTICATION) || (sa_service_type == SA_AUTHENTICATED_ENCRYPTION))
     {
@@ -1700,7 +1701,7 @@ int32_t Crypto_TC_Prep_AAD(TC_t *tc_sdls_processed_frame, uint8_t fecf_len, uint
         printf("MAC Parsed from Frame:\n");
         Crypto_hexprint(tc_sdls_processed_frame->tc_sec_trailer.mac, sa_ptr->stmacf_len);
 #endif
-        aad_len_temp = tc_mac_start_index;
+        uint16_t aad_len_temp = tc_mac_start_index;
 
         if ((sa_service_type == SA_AUTHENTICATED_ENCRYPTION) && (ecs_is_aead_algorithm == CRYPTO_TRUE))
         {
@@ -1721,7 +1722,6 @@ int32_t Crypto_TC_Prep_AAD(TC_t *tc_sdls_processed_frame, uint8_t fecf_len, uint
             return status;
         }
         *aad_len = aad_len_temp;
-        aad      = aad;
     }
     return status;
 }
