@@ -125,7 +125,7 @@ int32_t sa_load_file(void)
         return CRYPTO_LIB_ERR_FAIL_SA_LOAD;
     }
     size_t records = fread(sa, SA_SIZE, NUM_SA, file);
-    int closed = fclose(file);
+    int    closed  = fclose(file);
     return records == NUM_SA && closed == 0 ? CRYPTO_LIB_SUCCESS : CRYPTO_LIB_ERR_FAIL_SA_LOAD;
 }
 
@@ -206,7 +206,7 @@ int32_t sa_perform_save(SecurityAssociation_t *sa_ptr)
     status = CRYPTO_LIB_ERR_FAIL_SA_SAVE;
 
     struct stat info;
-    int exists = fstatat(directory, CRYPTO_SA_SAVE, &info, AT_SYMLINK_NOFOLLOW);
+    int         exists = fstatat(directory, CRYPTO_SA_SAVE, &info, AT_SYMLINK_NOFOLLOW);
     if ((exists == 0 && !sa_is_owned_regular_file(&info)) || (exists != 0 && errno != ENOENT))
     {
         close(directory);
@@ -214,7 +214,7 @@ int32_t sa_perform_save(SecurityAssociation_t *sa_ptr)
     }
 
     char temporary[64];
-    int fd = -1;
+    int  fd = -1;
     // Exclusive creation also skips temporary files left by an interrupted writer.
     for (unsigned attempt = 0; attempt < 128; attempt++)
     {
@@ -235,7 +235,7 @@ int32_t sa_perform_save(SecurityAssociation_t *sa_ptr)
     if (file != NULL)
     {
         int complete = fwrite(sa, SA_SIZE, NUM_SA, file) == NUM_SA && fflush(file) == 0 && fsync(fd) == 0;
-        int closed = fclose(file);
+        int closed   = fclose(file);
         if (complete && closed == 0 && renameat(directory, temporary, directory, CRYPTO_SA_SAVE) == 0)
         {
             status = fsync(directory) == 0 ? CRYPTO_LIB_SUCCESS : CRYPTO_LIB_ERR_FAIL_SA_SAVE;

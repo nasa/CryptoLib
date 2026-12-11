@@ -421,7 +421,6 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     }
     gcry_error = gcry_cipher_setkey(tmp_hd, key_ptr, len_key);
 
-
     if ((gcry_error & GPG_ERR_CODE_MASK) != GPG_ERR_NO_ERROR)
     {
 #ifdef DEBUG

@@ -140,14 +140,14 @@ UTEST(FRAME_BOUNDS, AOS_INSERT_ZONE_COUNTER_AND_OCF)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TM_Gvcid_Managed_Parameters(tm_mp));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
 
-    uint32_t initial_fsr = Crypto_Get_FSR();
-    SecurityAssociation_t *sa = bounds_sa();
-    sa->ast                   = 1;
-    sa->akid                  = 130;
-    sa->acs                   = CRYPTO_MAC_HMAC_SHA256;
-    sa->acs_len               = 1;
-    sa->stmacf_len            = TEST_TAG_LEN;
-    sa->abm_len               = sizeof(aos_frame);
+    uint32_t               initial_fsr = Crypto_Get_FSR();
+    SecurityAssociation_t *sa          = bounds_sa();
+    sa->ast                            = 1;
+    sa->akid                           = 130;
+    sa->acs                            = CRYPTO_MAC_HMAC_SHA256;
+    sa->acs_len                        = 1;
+    sa->stmacf_len                     = TEST_TAG_LEN;
+    sa->abm_len                        = sizeof(aos_frame);
     memset(sa->abm, 0xFF, sa->abm_len);
     sa->shsnf_len = sa->arsn_len = 1;
     sa->arsnw                    = 4;

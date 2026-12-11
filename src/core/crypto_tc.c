@@ -1327,7 +1327,7 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     else
     {
         free(p_new_enc_frame);
-        *pp_in_frame = NULL;
+        *pp_in_frame     = NULL;
         *p_enc_frame_len = 0;
     }
 

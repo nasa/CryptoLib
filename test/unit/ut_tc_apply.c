@@ -287,11 +287,11 @@ UTEST(TC_APPLY_SECURITY, HAPPY_PATH_AUTH_ENC)
 typedef struct
 {
     pthread_mutex_t *start;
-    uint8_t *input;
-    uint16_t input_len;
-    uint8_t *output;
-    uint16_t output_len;
-    int32_t status;
+    uint8_t         *input;
+    uint16_t         input_len;
+    uint8_t         *output;
+    uint16_t         output_len;
+    int32_t          status;
 } TcApplyThread;
 
 static void *apply_tc_from_thread(void *arg)
@@ -306,15 +306,15 @@ static void *apply_tc_from_thread(void *arg)
 typedef struct
 {
     pthread_mutex_t *start;
-    uint8_t input[TC_MAX_FRAME_SIZE];
-    int input_len;
-    int32_t status;
+    uint8_t          input[TC_MAX_FRAME_SIZE];
+    int              input_len;
+    int32_t          status;
 } TcProcessThread;
 
 static void *process_tc_from_thread(void *arg)
 {
-    TcProcessThread *call = arg;
-    TC_t output = {0};
+    TcProcessThread *call   = arg;
+    TC_t             output = {0};
     pthread_mutex_lock(call->start);
     pthread_mutex_unlock(call->start);
     call->status = Crypto_TC_ProcessSecurity(call->input, &call->input_len, &output);
@@ -329,29 +329,33 @@ UTEST(TC_APPLY_SECURITY, CONCURRENT_FRAME_OPERATIONS_SERIALIZE_COUNTERS)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(1, &sa));
     sa->sa_state = SA_NONE;
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(4, &sa));
-    sa->sa_state = SA_OPERATIONAL;
+    sa->sa_state       = SA_OPERATIONAL;
     sa->gvcid_blk.vcid = 0;
-    sa->arsn_len = 0;
-    sa->ekid = 130;
+    sa->arsn_len       = 0;
+    sa->ekid           = 130;
     ASSERT_TRUE(sa->iv_len > 0 && sa->shivf_len > 0);
     memset(sa->iv, 0, sa->iv_len);
-    sa->iv[sa->iv_len - 1] = 1;
+    sa->iv[sa->iv_len - 1]             = 1;
     crypto_config_tc.process_sdls_pdus = TC_PROCESS_SDLS_PDUS_FALSE;
 
-    char *input = NULL;
-    int input_len = 0;
+    char *input     = NULL;
+    int   input_len = 0;
     hex_conversion("20030015000080d2c70008197f0b00310000b1fe3128", &input, &input_len);
 
-    enum { THREAD_COUNT = 8, IV_OFFSET = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN };
-    pthread_t threads[THREAD_COUNT];
-    TcApplyThread calls[THREAD_COUNT] = {0};
-    pthread_mutex_t start = PTHREAD_MUTEX_INITIALIZER;
+    enum
+    {
+        THREAD_COUNT = 8,
+        IV_OFFSET    = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN
+    };
+    pthread_t       threads[THREAD_COUNT];
+    TcApplyThread   calls[THREAD_COUNT] = {0};
+    pthread_mutex_t start               = PTHREAD_MUTEX_INITIALIZER;
     ASSERT_EQ(0, pthread_mutex_lock(&start));
     int started = 0;
     for (; started < THREAD_COUNT; started++)
     {
-        calls[started].start = &start;
-        calls[started].input = (uint8_t *)input;
+        calls[started].start     = &start;
+        calls[started].input     = (uint8_t *)input;
         calls[started].input_len = input_len;
         if (pthread_create(&threads[started], NULL, apply_tc_from_thread, &calls[started]) != 0)
         {
@@ -387,7 +391,7 @@ UTEST(TC_APPLY_SECURITY, CONCURRENT_FRAME_OPERATIONS_SERIALIZE_COUNTERS)
     started = 0;
     for (; started < 2; started++)
     {
-        receive_calls[started].start = &start;
+        receive_calls[started].start     = &start;
         receive_calls[started].input_len = calls[first_frame].output_len;
         memcpy(receive_calls[started].input, calls[first_frame].output, calls[first_frame].output_len);
         if (pthread_create(&threads[started], NULL, process_tc_from_thread, &receive_calls[started]) != 0)
@@ -402,7 +406,7 @@ UTEST(TC_APPLY_SECURITY, CONCURRENT_FRAME_OPERATIONS_SERIALIZE_COUNTERS)
     }
     pthread_mutex_destroy(&start);
     ASSERT_EQ(2, started);
-    int32_t first_status = receive_calls[0].status;
+    int32_t first_status  = receive_calls[0].status;
     int32_t second_status = receive_calls[1].status;
     ASSERT_TRUE((first_status == CRYPTO_LIB_SUCCESS && second_status == CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW) ||
                 (second_status == CRYPTO_LIB_SUCCESS && first_status == CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW));

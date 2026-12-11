@@ -2607,7 +2607,7 @@ static int32_t get_cam_sso_token(int64_t deadline_ms)
     }
 
     int64_t now = kmc_monotonic_ms();
-    status = now < 0 ? CRYPTOGRAPHY_KMC_CONFIG_ERROR : kmc_set_http_timeout(curl_cam, deadline_ms - now);
+    status      = now < 0 ? CRYPTOGRAPHY_KMC_CONFIG_ERROR : kmc_set_http_timeout(curl_cam, deadline_ms - now);
     if (status != CRYPTO_LIB_SUCCESS)
     {
         curl_easy_cleanup(curl_cam);
@@ -2870,14 +2870,14 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
         return CRYPTOGRAPHY_KMC_CONFIG_ERROR;
     }
     int64_t deadline_ms = now + KMC_HTTP_BUDGET_MS;
-    int32_t status    = CRYPTO_LIB_SUCCESS;
-    uint8_t cam_retry = 0;
+    int32_t status      = CRYPTO_LIB_SUCCESS;
+    uint8_t cam_retry   = 0;
     while (cam_retry < CAM_MAX_AUTH_RETRIES)
     {
 #ifdef DEBUG
         printf("Entering CAM Authentication Retry Loop, Loop #: %d\n", cam_retry);
 #endif
-        now = kmc_monotonic_ms();
+        now    = kmc_monotonic_ms();
         status = now < 0 ? CRYPTOGRAPHY_KMC_CONFIG_ERROR : kmc_set_http_timeout(curl_handle, deadline_ms - now);
         if (status != CRYPTO_LIB_SUCCESS)
         {
@@ -2888,7 +2888,7 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
         if (res != CURLE_OK) // This is not a response w/return code, this is something breaking!
         {
             status = res == CURLE_OPERATION_TIMEDOUT ? CRYPTOGRAPHY_KMC_HTTP_TIMEOUT
-                                                    : CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+                                                     : CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
             fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
             break; // Go to Post retry loop cleanup and return status.
         }

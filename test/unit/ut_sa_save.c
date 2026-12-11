@@ -794,7 +794,7 @@ UTEST(SA_SAVE, PROTECTED_ATOMIC_SAVE)
     ASSERT_NE(first.st_ino, second.st_ino);
 
     char destination[] = "sa-save-test.XXXXXX";
-    int fd = mkstemp(destination);
+    int  fd            = mkstemp(destination);
     ASSERT_TRUE(fd >= 0);
     const char sentinel[] = "test marker";
     ASSERT_EQ((ssize_t)sizeof(sentinel), write(fd, sentinel, sizeof(sentinel)));

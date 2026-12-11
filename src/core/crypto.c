@@ -26,7 +26,7 @@
 #ifdef CRYPTO_MULTITHREADED
 #include <pthread.h>
 /* Frame transactions share SA state, managed parameters, and backend handles. */
-static pthread_mutex_t frame_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t   frame_mutex = PTHREAD_MUTEX_INITIALIZER;
 static _Thread_local int frame_lock_owned;
 #else
 static int frame_lock_owned;
