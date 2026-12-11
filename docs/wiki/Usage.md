@@ -261,6 +261,16 @@ When FHEC is present, reception can correct up to two Reed–Solomon symbols in 
 
 For deployments with both protected and unprotected physical links, call `Crypto_AOS_ProcessSecurity_WithFHEC` with the same arguments plus `AOS_HAS_FHEC` or `AOS_NO_FHEC` from the receiving physical link. This lets CryptoLib correct a damaged channel ID even if it resembles a configured channel with a different FHEC setting. The corrected channel's managed parameters must agree with the supplied setting.
 
+## Shared state and receive metadata
+
+With `MULTITHREADED=ON`, the public TC, TM, and AOS apply and process calls serialize frame transactions within each library process. This covers the shared managed parameters, nonce and replay-counter changes, and persistence. In the default `MULTITHREADED=OFF` build, callers must prevent overlapping CryptoLib calls, including calls from interrupt contexts. The core library uses pthread only in the threaded build. Selected backends can have their own platform requirements.
+
+Complete initialization and configuration before starting frame workers, and stop those workers before shutdown or reconfiguration. Direct access to the backend interfaces and mutable SA pointers requires application serialization. Use a single writer per SA store, and avoid reentering frame APIs from backend callbacks.
+
+TM and AOS return received OCF bytes as link metadata in the processed trailer. SDLS authentication does not cover these bytes. Only call `Crypto_Set_FSR_From_OCF` with report bytes from a trusted source.
+
+KMC and CAM HTTP transfers share a 30-second budget per crypto operation, including authentication retries, with up to 5 seconds for each connection. The backend requires a libcurl build with asynchronous DNS.
+
 ## Errors and cleanup
 
 Every public operation returns `CRYPTO_LIB_SUCCESS` or a value declared in `include/crypto_error.h`. A symbolic name can be obtained with:

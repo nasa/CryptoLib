@@ -144,6 +144,11 @@ else()
     target_include_directories(crypto PUBLIC ../include)
 endif()
 
+if(MULTITHREADED)
+    target_compile_definitions(crypto PRIVATE CRYPTO_MULTITHREADED)
+    target_link_libraries(crypto Threads::Threads)
+endif()
+
 if(CRYPTO_LIBGCRYPT)
     target_link_libraries(crypto gcrypt)
 endif()

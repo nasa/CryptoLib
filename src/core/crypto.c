@@ -22,6 +22,41 @@
 #include "crypto.h"
 #include <string.h>
 
+/* Track ownership so FSR access from a backend callback can reuse the frame lock. */
+#ifdef CRYPTO_MULTITHREADED
+#include <pthread.h>
+/* Frame transactions share SA state, managed parameters, and backend handles. */
+static pthread_mutex_t frame_mutex = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local int frame_lock_owned;
+#else
+static int frame_lock_owned;
+#endif
+
+int Crypto_Frame_Lock(void)
+{
+    if (frame_lock_owned)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+    int status = 0;
+#ifdef CRYPTO_MULTITHREADED
+    status = pthread_mutex_lock(&frame_mutex);
+#endif
+    frame_lock_owned = status == 0;
+    return status;
+}
+
+void Crypto_Frame_Unlock(int *lock_status)
+{
+    if (*lock_status == 0)
+    {
+        frame_lock_owned = 0;
+#ifdef CRYPTO_MULTITHREADED
+        pthread_mutex_unlock(&frame_mutex);
+#endif
+    }
+}
+
 /**
  * CCSDS Compliance Reference:
  * This file implements security features compliant with:
@@ -1679,7 +1714,7 @@ int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr)
 /**
  * @brief: Function: Crypto_Set_FSR_From_OCF
  * Sets the Frame Security Report
- * @param ocf: OCF from a successfully processed frame
+ * @param ocf: Report bytes from a trusted source
  * @param ocf_len: Length of the OCF
  *
  * CCSDS Compliance: CCSDS 355.0-B-2 Section 3.5.2 (Alarms Reporting)
@@ -1687,6 +1722,11 @@ int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr)
 void Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len)
 {
     if (ocf == NULL || ocf_len != OCF_SIZE)
+    {
+        return;
+    }
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (!frame_lock_owned)
     {
         return;
     }
@@ -1714,6 +1754,11 @@ void Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len)
  **/
 uint32_t Crypto_Get_FSR(void)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (!frame_lock_owned)
+    {
+        return 0;
+    }
     uint32_t fsr;
     fsr = ((uint32_t)report.cwt << 31) | // bit(s) 1
           (report.fvn << 28) |           // bit(s) 2-4

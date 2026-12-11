@@ -110,6 +110,24 @@ if(CRYPTO_WOLFSSL)
              WORKING_DIRECTORY ${PROJECT_TEST_DIR})
 endif()
 
+if(SA_FILE AND NOT SA_SAVE_DIRECTORY)
+    # The default SA path is relative to the process working directory. Keep
+    # internal suites' fixtures private and give each suite its own save file.
+    get_property(INTERNAL_TESTS DIRECTORY PROPERTY TESTS)
+    foreach(TEST_NAME IN LISTS INTERNAL_TESTS)
+        set(TEST_WORK_DIR "${CMAKE_CURRENT_BINARY_DIR}/work/${TEST_NAME}")
+        if(IS_SYMLINK "${TEST_WORK_DIR}")
+            message(FATAL_ERROR "Internal test working directory is a symlink: ${TEST_WORK_DIR}")
+        endif()
+        file(MAKE_DIRECTORY "${TEST_WORK_DIR}")
+        execute_process(COMMAND chmod 0700 "${TEST_WORK_DIR}" RESULT_VARIABLE CHMOD_RESULT)
+        if(NOT CHMOD_RESULT STREQUAL "0")
+            message(FATAL_ERROR "Could not make internal test working directory private: ${TEST_WORK_DIR}")
+        endif()
+        set_tests_properties(${TEST_NAME} PROPERTIES WORKING_DIRECTORY "${TEST_WORK_DIR}")
+    endforeach()
+endif()
+
 # add_test(NAME UT_MARIADB
 #          COMMAND ${PROJECT_BINARY_DIR}/bin/ut_mariadb
 #          WORKING_DIRECTORY ${PROJECT_TEST_DIR})
@@ -205,7 +223,11 @@ foreach(SOURCE_PATH ${UNIT_FILES})
         target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_WOLFSSL)
     endif()
     target_sources(${EXECUTABLE_NAME} PRIVATE core/shared_util.c)
-    target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto pthread)
+    target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto)
+    if(MULTITHREADED AND EXECUTABLE_NAME STREQUAL "ut_tc_apply")
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_MULTITHREADED)
+        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC Threads::Threads)
+    endif()
     # endif()
 
     # if(TEST_ENC AND ${EXECUTABLE_NAME} STREQUAL et_dt_validation)
@@ -228,7 +250,7 @@ if(${KMC_MDB_RH} OR ${KMC_MDB_DB})
 
         add_executable(${EXECUTABLE_NAME} ${SOURCE_PATH}) 
         target_sources(${EXECUTABLE_NAME} PRIVATE core/shared_util.c)
-        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto pthread)
+        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto)
 
         add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${EXECUTABLE_NAME}> ${PROJECT_BINARY_DIR}/bin/${EXECUTABLE_NAME}

@@ -1044,6 +1044,12 @@ int32_t Crypto_TC_ApplySecurity(const uint8_t *p_in_frame, const uint16_t in_fra
 int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in_frame_length, uint8_t **pp_in_frame,
                                     uint16_t *p_enc_frame_len, char *cam_cookies)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     // Local Variables
     int32_t                       status = CRYPTO_LIB_SUCCESS;
     TC_FramePrimaryHeader_t       temp_tc_header;
@@ -1313,9 +1319,17 @@ int32_t Crypto_TC_ApplySecurity_Cam(const uint8_t *p_in_frame, const uint16_t in
     printf("\n\tThe returned length is: %d\n" RESET, new_enc_frame_header_field_length);
 #endif
 
-    *pp_in_frame = p_new_enc_frame;
-
     status = sa_if->sa_save_sa(sa_ptr);
+    if (status == CRYPTO_LIB_SUCCESS)
+    {
+        *pp_in_frame = p_new_enc_frame;
+    }
+    else
+    {
+        free(p_new_enc_frame);
+        *pp_in_frame = NULL;
+        *p_enc_frame_len = 0;
+    }
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_TC_ApplySecurity END -----\n" RESET);
@@ -2265,6 +2279,12 @@ static int32_t Crypto_TC_ProcessSecurity_Internal(uint8_t *ingest, int *len_inge
 /* Commit caller-visible output only after all receive checks succeed. */
 int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *output, char *cam_cookies)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     if (output == NULL)
         return CRYPTO_LIB_ERR_NULL_BUFFER;
     memset(output, 0, sizeof(*output));

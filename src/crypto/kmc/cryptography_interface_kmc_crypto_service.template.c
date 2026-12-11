@@ -16,8 +16,10 @@
 #include "cryptography_interface.h"
 #include "crypto.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
@@ -31,6 +33,9 @@
 
 #define CAM_MAX_AUTH_RETRIES   4
 #define KMC_MAX_RESPONSE_BYTES (1024 * 1024) // 1MB
+#define KMC_HTTP_BUDGET_MS     30000L
+#define KMC_HTTP_CONNECT_MS    5000L
+#define KMC_HTTP_LOW_SPEED_S   10L
 
 /* Responses must be objects. Unknown nested extension fields are permitted. */
 static int kmc_valid_response(const char *json, const jsmntok_t *t, int count);
@@ -174,7 +179,7 @@ static int32_t cryptography_get_ecs_algo(int8_t algo_enum);
 
 // Local support functions
 static int32_t get_auth_algorithm_from_acs(uint8_t acs_enum, const char **algo_ptr);
-static int32_t get_cam_sso_token(void);
+static int32_t get_cam_sso_token(int64_t deadline_ms);
 static int32_t initialize_kerberos_keytab_file_login(void);
 static int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_write, memory_read *chunk_read);
 
@@ -732,12 +737,6 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
     printf("\n");
 #endif
 
-    // Get the key length in bits, in string format.
-    // TODO -- Parse the key length from the keyInfo endpoint of the Crypto Service!
-    uint32_t key_len_in_bits         = len_key * 8; // 8 bits per byte.
-    uint32_t key_len_in_bits_str_len = 0;
-    char    *key_len_in_bits_str     = int_to_str(key_len_in_bits, &key_len_in_bits_str_len);
-
     curl_easy_reset(curl);
     status = configure_curl_connect_opts(curl, cam_cookies);
     if (status != CRYPTO_LIB_SUCCESS)
@@ -761,6 +760,12 @@ static int32_t cryptography_decrypt(uint8_t *data_out, size_t len_data_out, uint
         free(iv_base64);
         return status;
     }
+
+    // Get the key length in bits, in string format.
+    // TODO -- Parse the key length from the keyInfo endpoint of the Crypto Service!
+    uint32_t key_len_in_bits         = len_key * 8; // 8 bits per byte.
+    uint32_t key_len_in_bits_str_len = 0;
+    char    *key_len_in_bits_str     = int_to_str(key_len_in_bits, &key_len_in_bits_str_len);
 
     char *decrypt_uri;
 
@@ -2017,11 +2022,10 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     ecs            = ecs;
     acs            = acs;
 
-    // Get the key length in bits, in string format.
-    // TODO -- Parse the key length from the keyInfo endpoint of the Crypto Service!
-    uint32_t key_len_in_bits         = len_key * 8; // 8 bits per byte.
-    uint32_t key_len_in_bits_str_len = 0;
-    char    *key_len_in_bits_str     = int_to_str(key_len_in_bits, &key_len_in_bits_str_len);
+    // A uint32_t needs at most ten decimal digits and a terminator.
+    char key_len_in_bits_str[sizeof("4294967295")];
+    snprintf(key_len_in_bits_str, sizeof(key_len_in_bits_str), "%" PRIu32, len_key * UINT32_C(8));
+    size_t key_len_in_bits_str_len = strlen(key_len_in_bits_str);
 
     curl_easy_reset(curl);
     status = configure_curl_connect_opts(curl, cam_cookies);
@@ -2079,7 +2083,6 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     if (sa_ptr->ek_ref[0] == '\0')
     {
         status = CRYPTOGRAPHY_KMC_NULL_ENCRYPTION_KEY_REFERENCE_IN_SA;
-        free(key_len_in_bits_str);
         free(iv_base64);
         return status;
     }
@@ -2105,7 +2108,6 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
         snprintf(decrypt_endpoint_final, len_decrypt_endpoint, decrypt_offset_endpoint, key_len_in_bits_str,
                  sa_ptr->ek_ref, AES_GCM_TRANSFORMATION, iv_base64, AES_CRYPTO_ALGORITHM, mac_size_str, aad_offset_str);
 
-        free(key_len_in_bits_str);
         free(aad_offset_str);
         free(mac_size_str);
 
@@ -2451,9 +2453,43 @@ static size_t read_callback(char *dest, size_t size, size_t nmemb, void *userp)
     return 0; /* no more data left to deliver */
 }
 
+static int64_t kmc_monotonic_ms(void)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+    {
+        return -1;
+    }
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static int32_t kmc_set_http_timeout(CURL *handle, int64_t remaining_ms)
+{
+    if (remaining_ms <= 0)
+    {
+        return CRYPTOGRAPHY_KMC_HTTP_TIMEOUT;
+    }
+    long timeout_ms = remaining_ms < KMC_HTTP_BUDGET_MS ? (long)remaining_ms : KMC_HTTP_BUDGET_MS;
+    long connect_ms = timeout_ms < KMC_HTTP_CONNECT_MS ? timeout_ms : KMC_HTTP_CONNECT_MS;
+    if (!(curl_version_info(CURLVERSION_NOW)->features & CURL_VERSION_ASYNCHDNS) ||
+        curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L) != CURLE_OK ||
+        curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS, connect_ms) != CURLE_OK ||
+        curl_easy_setopt(handle, CURLOPT_TIMEOUT_MS, timeout_ms) != CURLE_OK ||
+        curl_easy_setopt(handle, CURLOPT_LOW_SPEED_LIMIT, 1L) != CURLE_OK ||
+        curl_easy_setopt(handle, CURLOPT_LOW_SPEED_TIME, KMC_HTTP_LOW_SPEED_S) != CURLE_OK)
+    {
+        return CRYPTOGRAPHY_KMC_CONFIG_ERROR;
+    }
+    return CRYPTO_LIB_SUCCESS;
+}
+
 static int32_t configure_curl_connect_opts(CURL *curl_handle, char *cam_cookies)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
+    int32_t status = kmc_set_http_timeout(curl_handle, KMC_HTTP_BUDGET_MS);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return status;
+    }
 
     status = handle_cam_cookies(curl_handle, cam_cookies);
     if (status != CRYPTO_LIB_SUCCESS)
@@ -2547,7 +2583,7 @@ static int32_t handle_cam_cookies(CURL *curl_handle, char *cam_cookies)
     return status;
 }
 
-static int32_t get_cam_sso_token()
+static int32_t get_cam_sso_token(int64_t deadline_ms)
 {
     int32_t  status = CRYPTO_LIB_SUCCESS;
     CURL    *curl_cam;
@@ -2567,6 +2603,14 @@ static int32_t get_cam_sso_token()
     if (curl_cam == NULL)
     {
         status = CRYPTOGRAPHY_KMC_CURL_INITIALIZATION_FAILURE;
+        return status;
+    }
+
+    int64_t now = kmc_monotonic_ms();
+    status = now < 0 ? CRYPTOGRAPHY_KMC_CONFIG_ERROR : kmc_set_http_timeout(curl_cam, deadline_ms - now);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        curl_easy_cleanup(curl_cam);
         return status;
     }
 
@@ -2591,12 +2635,14 @@ static int32_t get_cam_sso_token()
 
     if (cam_config->access_manager_uri == NULL)
     {
+        curl_easy_cleanup(curl_cam);
         status = CAM_INVALID_CONFIGURATION_ACCESS_MANAGER_URI_NULL;
         return status;
     }
 
     if (cam_config->cookie_file_path == NULL)
     {
+        curl_easy_cleanup(curl_cam);
         status = CAM_INVALID_COOKIE_FILE_CONFIGURATION_NULL;
         return status;
     }
@@ -2639,7 +2685,7 @@ static int32_t get_cam_sso_token()
 
     if (res != CURLE_OK) // This is not return code, this is successful response that's unusable!
     {
-        status = CAM_GET_SSO_TOKEN_FAILURE;
+        status = res == CURLE_OPERATION_TIMEDOUT ? CRYPTOGRAPHY_KMC_HTTP_TIMEOUT : CAM_GET_SSO_TOKEN_FAILURE;
         fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
 
         // return status;
@@ -2651,11 +2697,11 @@ static int32_t get_cam_sso_token()
     printf("Response Code From getSsoToken: %ld\n", response_code);
 #endif
 
-    if (response_code == 408) // CAM getSsoToken timeout error
+    if (res == CURLE_OK && response_code == 408) // CAM getSsoToken timeout error
     {
         status = CAM_KERBEROS_REQUEST_TIME_OUT;
     }
-    else if (response_code != 200) // getSsoToken failed!
+    else if (res == CURLE_OK && response_code != 200) // getSsoToken failed!
     {
         status = CAM_GET_SSO_TOKEN_FAILURE;
     }
@@ -2818,6 +2864,12 @@ int32_t curl_response_error_check(CURL *curl_handle, char *response)
 
 int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_write, memory_read *chunk_read)
 {
+    int64_t now = kmc_monotonic_ms();
+    if (now < 0)
+    {
+        return CRYPTOGRAPHY_KMC_CONFIG_ERROR;
+    }
+    int64_t deadline_ms = now + KMC_HTTP_BUDGET_MS;
     int32_t status    = CRYPTO_LIB_SUCCESS;
     uint8_t cam_retry = 0;
     while (cam_retry < CAM_MAX_AUTH_RETRIES)
@@ -2825,12 +2877,18 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
 #ifdef DEBUG
         printf("Entering CAM Authentication Retry Loop, Loop #: %d\n", cam_retry);
 #endif
-        CURLcode res;
-        res = curl_easy_perform(curl_handle);
+        now = kmc_monotonic_ms();
+        status = now < 0 ? CRYPTOGRAPHY_KMC_CONFIG_ERROR : kmc_set_http_timeout(curl_handle, deadline_ms - now);
+        if (status != CRYPTO_LIB_SUCCESS)
+        {
+            return status;
+        }
+        CURLcode res = curl_easy_perform(curl_handle);
 
         if (res != CURLE_OK) // This is not a response w/return code, this is something breaking!
         {
-            status = CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
+            status = res == CURLE_OPERATION_TIMEDOUT ? CRYPTOGRAPHY_KMC_HTTP_TIMEOUT
+                                                    : CRYPTOGRAPHY_KMC_CRYPTO_SERVICE_GENERIC_FAILURE;
             fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
             break; // Go to Post retry loop cleanup and return status.
         }
@@ -2851,7 +2909,7 @@ int32_t curl_perform_with_cam_retries(CURL *curl_handle, memory_write *chunk_wri
 #ifdef DEBUG
             printf("Attempting to authenticate and retrieve CAM SSO Token.\n");
 #endif
-            status = get_cam_sso_token();
+            status = get_cam_sso_token(deadline_ms);
             if (status == CAM_KERBEROS_REQUEST_TIME_OUT)
             {
                 // Non-fatal getSsoToken failure... Attempt CAM retry...

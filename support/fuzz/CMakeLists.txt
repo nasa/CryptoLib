@@ -7,7 +7,7 @@ add_library(shared_utils STATIC ../../test/core/shared_util.c)
 
 # Build the fuzzing harness
 add_executable(fuzz_harness src/fuzz_harness.c)
-target_link_libraries(fuzz_harness LINK_PUBLIC shared_utils crypto pthread)
+target_link_libraries(fuzz_harness LINK_PUBLIC shared_utils crypto)
 
 # Add fuzzing-specific compiler flags
 target_compile_options(fuzz_harness PRIVATE -fsanitize=fuzzer -g)

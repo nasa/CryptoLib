@@ -192,6 +192,7 @@ char *crypto_enum_errlist_crypto_kmc[] = {
     (char *)"CRYPTOGRAPHY_KMC_CONFIG_ERROR",
     (char *)"CRYPTOGRAPHY_KMC_ALGORITHM_ERROR",
     (char *)"CRYPTOGRAPHY_KMC_UNKNOWN",
+    (char *)"CRYPTOGRAPHY_KMC_HTTP_TIMEOUT",
 };
 
 char *crypto_enum_errlist_crypto_cam[] = {

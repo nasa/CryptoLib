@@ -122,4 +122,16 @@ UTEST(KMC_RESPONSE_BOUNDS, DUPLICATE_FIELDS_REJECTED_BEFORE_ALLOCATION)
     }
 }
 
+UTEST(KMC_RESPONSE_BOUNDS, HTTP_DEADLINES_AFTER_HANDLE_RESET)
+{
+    CURL *handle = curl_easy_init();
+    ASSERT_TRUE(handle != NULL);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, kmc_set_http_timeout(handle, KMC_HTTP_BUDGET_MS));
+    curl_easy_reset(handle);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, kmc_set_http_timeout(handle, 50));
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_HTTP_TIMEOUT, kmc_set_http_timeout(handle, 0));
+    ASSERT_EQ(CRYPTOGRAPHY_KMC_HTTP_TIMEOUT, kmc_set_http_timeout(handle, -1));
+    curl_easy_cleanup(handle);
+}
+
 UTEST_MAIN();

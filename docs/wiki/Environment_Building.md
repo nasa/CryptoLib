@@ -116,6 +116,7 @@ All options below default to `OFF` unless a value is supplied.
 | `KEY_CUSTOM_PATH`, `MC_CUSTOM_PATH`, `SA_CUSTOM_PATH` | Custom implementation paths |
 | `MC_LOG_CUSTOM_PATH` | Override the internal MC log path |
 | `SA_FILE` | Enable persistence of the in-memory SA database |
+| `SA_SAVE_DIRECTORY` | Absolute directory for in-memory SA files. The directory must be owned by the process user and writable only by that user. The default is the working directory. |
 | `KEY_VALIDATION` | Enable duplicate-key validation |
 
 ### Build features
@@ -126,8 +127,9 @@ All options below default to `OFF` unless a value is supplied.
 | `DEBUG` | Enable verbose CryptoLib debug macros |
 | `CODECOV` | Add gcov instrumentation and the `gcov` target |
 | `ENABLE_FUZZING` | Build the AFL++ fuzz harness |
+| `MULTITHREADED` | Enable pthread frame locking and the concurrency test. Defaults to `OFF`. |
 | `CRYPTO_EPROC` | Enable experimental SDLS Extended Procedures |
-| `SUPPORT` | Build the standalone support executable |
+| `SUPPORT` | Build the standalone support executable. Requires `MULTITHREADED=ON`. |
 | `STANDALONE_TCP` | Enable standalone TCP support |
 | `SYSTEM_INSTALL` | Use the normal CMake system install prefix |
 | `KMC_MDB_DB`, `KMC_MDB_RH` | Enable Debian/RHEL KMC-MariaDB integration tests |

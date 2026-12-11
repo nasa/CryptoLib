@@ -87,6 +87,12 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 
 int32_t Crypto_AOS_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     int32_t                       status  = CRYPTO_LIB_SUCCESS;
     int                           mac_loc = 0;
     uint8_t                       aad[1786];
@@ -1791,7 +1797,6 @@ static int32_t Crypto_AOS_Process_Frame(uint8_t *p_ingest, uint16_t len_ingest, 
     {
         pp_processed_frame->aos_sec_trailer.fecf = (uint16_t)(p_ingest[len_ingest - 2] << 8) | p_ingest[len_ingest - 1];
     }
-    Crypto_Set_FSR_From_OCF(pp_processed_frame->aos_sec_trailer.ocf, pp_processed_frame->aos_sec_trailer.ocf_field_len);
 
 #ifdef DEBUG
     printf(KYEL "----- Crypto_AOS_ProcessSecurity END -----\n" RESET);
@@ -1930,12 +1935,24 @@ static int32_t Crypto_AOS_ProcessSecurity_Internal(uint8_t *p_ingest, uint16_t l
 int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
                                    uint16_t *p_decrypted_length)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     return Crypto_AOS_ProcessSecurity_Internal(p_ingest, len_ingest, pp_processed_frame, p_decrypted_length, NULL);
 }
 
 int32_t Crypto_AOS_ProcessSecurity_WithFHEC(uint8_t *p_ingest, uint16_t len_ingest, AOS_t *pp_processed_frame,
                                             uint16_t *p_decrypted_length, AosFhecPresent has_fhec)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     if (has_fhec != AOS_HAS_FHEC && has_fhec != AOS_NO_FHEC)
     {
         return CRYPTO_LIB_ERR_INVALID_FHECF;

@@ -445,6 +445,11 @@ int32_t crypto_standalone_socket_init(udp_info_t *sock, int32_t port, uint8_t bi
 
 int32_t crypto_reset(void)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
     int32_t status;
 
     status = Crypto_Shutdown();
@@ -465,6 +470,11 @@ int32_t crypto_reset(void)
 int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t out_capacity,
                                    uint16_t *out_length)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
     if (in_data == NULL || out_data == NULL || out_length == NULL)
     {
         return CRYPTO_LIB_ERR_NULL_BUFFER;
@@ -1098,7 +1108,12 @@ int main(int argc, char *argv[])
     close(tm_process.read.sockfd);
     close(tm_process.write.sockfd);
 
-    Crypto_Shutdown();
+    int lock_status = Crypto_Frame_Lock();
+    if (lock_status == 0)
+    {
+        Crypto_Shutdown();
+        Crypto_Frame_Unlock(&lock_status);
+    }
 
     printf("\n");
     exit(status);

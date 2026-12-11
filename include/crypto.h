@@ -197,9 +197,12 @@ int32_t Crypto_Get_Security_Header_Length(SecurityAssociation_t *sa_ptr);
 int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr);
 int32_t Crypto_check_buffer_capacity(uint16_t available, uint16_t required);
 void    Crypto_SA_MariaDB_Cleanup(SecurityAssociation_t **sa_ptr);
+int     Crypto_Frame_Lock(void);
+void    Crypto_Frame_Unlock(int *lock_status);
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CRYPTO_MARIADB_SA_GUARD __attribute__((cleanup(Crypto_SA_MariaDB_Cleanup)))
+#define CRYPTO_FRAME_GUARD __attribute__((cleanup(Crypto_Frame_Unlock)))
 #else
 #error "CryptoLib requires compiler cleanup support for Security Association ownership"
 #endif

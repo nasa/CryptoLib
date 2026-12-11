@@ -156,15 +156,6 @@ static int32_t cryptography_authenticate(
     }
     gcry_error = gcry_mac_setkey(tmp_mac_hd, key_ptr, len_key);
 
-#ifdef SA_DEBUG
-    uint32_t i;
-    printf(KYEL "Auth MAC Printing Key:\n\t");
-    for (i = 0; i < len_key; i++)
-    {
-        printf("%02X", *(key_ptr + i));
-    }
-    printf("\n");
-#endif
     if ((gcry_error & GPG_ERR_CODE_MASK) != GPG_ERR_NO_ERROR)
     {
 #ifdef DEBUG
@@ -276,15 +267,6 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
     }
 
     gcry_error = gcry_mac_setkey(tmp_mac_hd, key_ptr, len_key);
-#ifdef SA_DEBUG
-    uint32_t i;
-    printf(KYEL "Validate MAC Printing Key:\n\t");
-    for (i = 0; i < len_key; i++)
-    {
-        printf("%02X", *(key_ptr + i));
-    }
-    printf("\n" RESET);
-#endif
     if ((gcry_error & GPG_ERR_CODE_MASK) != GPG_ERR_NO_ERROR)
     {
 #ifdef DEBUG
@@ -439,15 +421,6 @@ static int32_t cryptography_encrypt(uint8_t *data_out, size_t len_data_out, uint
     }
     gcry_error = gcry_cipher_setkey(tmp_hd, key_ptr, len_key);
 
-#ifdef SA_DEBUG
-    uint32_t i;
-    printf(KYEL "Printing Key:\n\t");
-    for (i = 0; i < len_key; i++)
-    {
-        printf("%02X", *(key_ptr + i));
-    }
-    printf("\n");
-#endif
 
     if ((gcry_error & GPG_ERR_CODE_MASK) != GPG_ERR_NO_ERROR)
     {
@@ -560,15 +533,6 @@ int32_t cryptography_gcry_setup(int32_t mode, int32_t algo, gcry_cipher_hd_t *tm
         return status;
     }
     *gcry_error = gcry_cipher_setkey(*tmp_hd, key_ptr, len_key);
-#ifdef SA_DEBUG
-    uint32_t i;
-    printf(KYEL "AEAD MAC: Printing Key:\n\t");
-    for (i = 0; i < len_key; i++)
-    {
-        printf("%02X", *(key_ptr + i));
-    }
-    printf("\n" RESET);
-#endif
 
     if ((*gcry_error & GPG_ERR_CODE_MASK) != GPG_ERR_NO_ERROR)
     {

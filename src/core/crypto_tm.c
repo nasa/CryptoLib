@@ -911,6 +911,12 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 
 int32_t Crypto_TM_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     int32_t                       status  = CRYPTO_LIB_SUCCESS;
     int                           mac_loc = 0;
     uint8_t                       aad[1786];
@@ -2004,6 +2010,12 @@ void Crypto_TM_Process_Debug_Print(uint16_t byte_idx, uint16_t pdu_len, Security
 int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *pp_processed_frame,
                                   uint16_t *p_decrypted_length)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     // Local Variables
     int32_t                       status = CRYPTO_LIB_SUCCESS;
     uint8_t                       aad[1786];
@@ -2275,11 +2287,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         status = Crypto_TM_Do_Decrypt(sa_service_type, sa_ptr, ecs_is_aead_algorithm, byte_idx, p_new_dec_frame,
                                       pdu_len, p_ingest, ekp, akp, iv_loc, mac_loc, aad_len, aad, pp_processed_frame,
                                       p_decrypted_length);
-        if (status == CRYPTO_LIB_SUCCESS)
-        {
-            Crypto_Set_FSR_From_OCF(pp_processed_frame->tm_sec_trailer.ocf,
-                                    pp_processed_frame->tm_sec_trailer.ocf_field_len);
-        }
     }
 
     return status;

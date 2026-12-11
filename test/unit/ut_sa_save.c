@@ -32,6 +32,8 @@
 #include "crypto_error.h"
 #include "sa_interface.h"
 #include "utest.h"
+#include <sys/stat.h>
+#include <unistd.h>
 
 UTEST(SA_SAVE, VERIFY_INTERNAL)
 {
@@ -774,6 +776,40 @@ UTEST(SA_SAVE, VERIFY_SAVE_EDGES)
     // sa[location].arsn[0] = sa_ptr->arsn;
     ASSERT_EQ(test_association->arsnw_len, 0);
     ASSERT_EQ(test_association->arsnw, 0);
+}
+
+UTEST(SA_SAVE, PROTECTED_ATOMIC_SAVE)
+{
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init_TC_Unit_Test());
+    SecurityAssociation_t *sa = NULL;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(0, &sa));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_perform_save(sa));
+
+    struct stat first, second;
+    ASSERT_EQ(0, lstat(CRYPTO_SA_SAVE, &first));
+    ASSERT_TRUE(S_ISREG(first.st_mode));
+    ASSERT_EQ(0600, (int)(first.st_mode & 0777));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_perform_save(sa));
+    ASSERT_EQ(0, lstat(CRYPTO_SA_SAVE, &second));
+    ASSERT_NE(first.st_ino, second.st_ino);
+
+    char destination[] = "sa-save-test.XXXXXX";
+    int fd = mkstemp(destination);
+    ASSERT_TRUE(fd >= 0);
+    const char sentinel[] = "test marker";
+    ASSERT_EQ((ssize_t)sizeof(sentinel), write(fd, sentinel, sizeof(sentinel)));
+    ASSERT_EQ(0, unlink(CRYPTO_SA_SAVE));
+    ASSERT_EQ(0, symlink(destination, CRYPTO_SA_SAVE));
+    ASSERT_EQ(CRYPTO_LIB_ERR_FAIL_SA_SAVE, sa_perform_save(sa));
+    char contents[sizeof(sentinel)];
+    ASSERT_EQ((ssize_t)sizeof(contents), pread(fd, contents, sizeof(contents), 0));
+    ASSERT_EQ(0, memcmp(sentinel, contents, sizeof(contents)));
+    ASSERT_EQ(0, unlink(CRYPTO_SA_SAVE));
+    ASSERT_EQ(0, close(fd));
+    ASSERT_EQ(0, unlink(destination));
+
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_perform_save(sa));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Shutdown());
 }
 
 UTEST_MAIN();

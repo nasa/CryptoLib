@@ -140,6 +140,7 @@ UTEST(FRAME_BOUNDS, AOS_INSERT_ZONE_COUNTER_AND_OCF)
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_TM_Gvcid_Managed_Parameters(tm_mp));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
 
+    uint32_t initial_fsr = Crypto_Get_FSR();
     SecurityAssociation_t *sa = bounds_sa();
     sa->ast                   = 1;
     sa->akid                  = 130;
@@ -175,12 +176,12 @@ UTEST(FRAME_BOUNDS, AOS_INSERT_ZONE_COUNTER_AND_OCF)
     ASSERT_EQ(0, memcmp(aos_output.aos_sec_header.iz, aos_frame + AOS_BASE_PRIMARYHEADER_SIZE, MAX_IZ_LEN));
     ASSERT_EQ(1, aos_output.aos_pdu_len);
     ASSERT_EQ(0, memcmp(aos_output.aos_sec_trailer.ocf, ocf, sizeof(ocf)));
-    ASSERT_EQ(0x80123456U, Crypto_Get_FSR());
+    ASSERT_EQ(initial_fsr, Crypto_Get_FSR());
 
     ASSERT_EQ(CRYPTO_LIB_ERR_ARSN_OUTSIDE_WINDOW,
               Crypto_AOS_ProcessSecurity(aos_frame, sizeof(aos_frame), &aos_output, &length));
     ASSERT_EQ(1, sa->arsn[0]);
-    ASSERT_EQ(0x80123456U, Crypto_Get_FSR());
+    ASSERT_EQ(initial_fsr, Crypto_Get_FSR());
 
     sa->sa_state                                 = SA_NONE;
     aos_frame[arsn_offset]                       = 2;
@@ -188,14 +189,14 @@ UTEST(FRAME_BOUNDS, AOS_INSERT_ZONE_COUNTER_AND_OCF)
     ASSERT_EQ(CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL,
               Crypto_AOS_ProcessSecurity(aos_frame, sizeof(aos_frame), &aos_output, &length));
     ASSERT_EQ(1, sa->arsn[0]);
-    ASSERT_EQ(0x80123456U, Crypto_Get_FSR());
+    ASSERT_EQ(initial_fsr, Crypto_Get_FSR());
 
     sa                 = bounds_sa();
     sa->gvcid_blk.scid = 15;
     sa->gvcid_blk.vcid = 6;
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_TM_ProcessSecurity(tm_frame, sizeof(tm_frame), &tm_output, &length));
     ASSERT_EQ(0, tm_output.tm_sec_trailer.ocf_field_len);
-    ASSERT_EQ(0x80123456U, Crypto_Get_FSR());
+    ASSERT_EQ(initial_fsr, Crypto_Get_FSR());
     Crypto_Shutdown();
 }
 
