@@ -4,7 +4,7 @@
 
 # The "LOCALTGTS" defines the top-level targets that are implemented in this makefile
 # Any other target may also be given, in that case it will simply be passed through.
-LOCALTGTS := all clean debug internal kmc wolf
+LOCALTGTS := all clean debug internal kmc wolf ep minimal
 OTHERTGTS := $(filter-out $(LOCALTGTS),$(MAKECMDGOALS))
 
 # As this makefile does not build any real files, treat everything as a PHONY target
@@ -15,9 +15,12 @@ OTHERTGTS := $(filter-out $(LOCALTGTS),$(MAKECMDGOALS))
 # Commands
 #
 all:
+	$(MAKE) docs
+	$(MAKE) minimal
 	$(MAKE) internal
-	$(MAKE) kmc
+	$(MAKE) ep
 	$(MAKE) wolf
+	$(MAKE) kmc
 
 clean:
 	rm -rf ./build
@@ -26,17 +29,23 @@ clean:
 debug:
 	./support/scripts/docker_debug.sh
 
-docs:
+docs: clean
 	./support/scripts/documentation_build.sh
 
-internal: 
-	./support/scripts/internal_docker_build.sh
+internal: clean
+	./support/scripts/build_internal.sh
 
-kmc:
-	./support/scripts/kmc_docker_build.sh
+kmc: clean
+	./support/scripts/build_kmc.sh
 
-wolf:
-	./support/scripts/wolf_docker_build.sh
+wolf: clean
+	./support/scripts/build_wolf.sh
+
+ep: clean
+	./support/scripts/build_ep.sh
+
+minimal: clean
+	./support/scripts/build_minimal.sh
 
 env:
 	./support/scripts/update_env.sh

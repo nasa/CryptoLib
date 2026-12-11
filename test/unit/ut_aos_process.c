@@ -345,7 +345,7 @@ UTEST(AOS_PROCESS, SECONDARY_HDR_PRESENT_PLAINTEXT)
 
     // Test frame setup
     char *framed_aos_h =
-        "40C000009800622D0009AABBCCDDEEFF000C08010000000F00112233445566778899AABBCCDDEEFFA107FF000006D2ABBABBAABBAABBAA"
+        "40C000009800D5FA0009AABBCCDDEEFF000C08010000000F00112233445566778899AABBCCDDEEFFA107FF000006D2ABBABBAABBAABBAA"
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
         "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAA"
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
@@ -377,14 +377,14 @@ UTEST(AOS_PROCESS, SECONDARY_HDR_PRESENT_PLAINTEXT)
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
         "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAA"
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
-        "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA7C5";
+        "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB4688";
     char *framed_aos_b   = NULL;
     int   framed_aos_len = 0;
     hex_conversion(framed_aos_h, &framed_aos_b, &framed_aos_len);
 
     // Truth frame setup
     char *truth_aos_h =
-        "40C000009800622D0000000000000000000000000000000F00112233445566778899AABBCCDDEEFFA107FF000006D2ABBABBAABBAABBAA"
+        "40C000009800D5FA0000000000000000000000000000000F00112233445566778899AABBCCDDEEFFA107FF000006D2ABBABBAABBAABBAA"
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
         "AABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAA"
         "BBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABBAABB"
@@ -2113,6 +2113,79 @@ UTEST(AOS_PROCESS, AOS_PROCESS_HEAP_UNDERFLOW_TEST)
     free(aos_frame);
 }
 
+UTEST(AOS_PROCESS, FHECF_REFERENCE_VECTORS)
+{
+    // Expected values from polynomial division over GF(16), CCSDS 732.0-B-4 §4.1.2.6.
+    uint8_t header[] = {0x40, 0xC0, 0x00, 0x00, 0x00, 0x00};
+    ASSERT_EQ(0xD5FA, Crypto_Calc_FHECF(header));
+
+    header[2] = 0x12;
+    header[3] = 0x34;
+    header[4] = 0x56;
+    ASSERT_EQ(0xD5FA, Crypto_Calc_FHECF(header));
+
+    header[5] = 0x80;
+    ASSERT_EQ(0x42D6, Crypto_Calc_FHECF(header));
+
+    uint8_t idle_header[] = {0x40, 0xFF, 0x00, 0x00, 0x00, 0x00};
+    ASSERT_EQ(0x3749, Crypto_Calc_FHECF(idle_header));
+}
+
+static void test_fhecf_flip_symbol(uint8_t *header, int position, uint8_t error)
+{
+    const uint8_t octet[] = {0, 0, 1, 1, 5, 5, 6, 6, 7, 7};
+    header[octet[position]] ^= error << ((position % 2 == 0) ? 4 : 0);
+}
+
+UTEST(AOS_PROCESS, FHECF_CORRECTS_ONE_OR_TWO_SYMBOLS)
+{
+    const uint8_t original[] = {0x40, 0xC0, 0x12, 0x34, 0x56, 0x00, 0xD5, 0xFA};
+    uint8_t       header[sizeof(original)];
+    memcpy(header, original, sizeof(header));
+    ASSERT_EQ(CRYPTO_LIB_ERR_INPUT_FRAME_TOO_SHORT_FOR_AOS_STANDARD, Crypto_Correct_FHECF(header, sizeof(header) - 1));
+    ASSERT_EQ(0, memcmp(original, header, sizeof(header)));
+
+    for (int i = 0; i < RS_DATA + RS_PARITY; i++)
+    {
+        for (uint8_t first_error = 1; first_error < GF_SIZE; first_error++)
+        {
+            memcpy(header, original, sizeof(header));
+            test_fhecf_flip_symbol(header, i, first_error);
+            ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Correct_FHECF(header, sizeof(header)));
+            ASSERT_EQ(0, memcmp(original, header, sizeof(header)));
+
+            for (int j = i + 1; j < RS_DATA + RS_PARITY; j++)
+            {
+                for (uint8_t second_error = 1; second_error < GF_SIZE; second_error++)
+                {
+                    memcpy(header, original, sizeof(header));
+                    test_fhecf_flip_symbol(header, i, first_error);
+                    test_fhecf_flip_symbol(header, j, second_error);
+                    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Correct_FHECF(header, sizeof(header)));
+                    ASSERT_EQ(0, memcmp(original, header, sizeof(header)));
+                }
+            }
+        }
+    }
+}
+
+UTEST(AOS_PROCESS, FHECF_REJECTS_ERRORS_IN_VIRTUAL_FILL)
+{
+    // Remainders of x^14 through x^10 modulo the CCSDS generator polynomial.
+    // These locations are virtual fill in the full Reed–Solomon codeword.
+    const uint16_t fill_remainders[] = {0x1828, 0x8DBE, 0xE122, 0x2D51, 0x1AFD};
+    for (size_t i = 0; i < sizeof(fill_remainders) / sizeof(fill_remainders[0]); i++)
+    {
+        uint16_t parity   = 0xD5FA ^ fill_remainders[i];
+        uint8_t  header[] = {0x40, 0xC0, 0, 0, 0, 0, (uint8_t)(parity >> 8), (uint8_t)parity};
+        uint8_t  received[sizeof(header)];
+        memcpy(received, header, sizeof(received));
+
+        ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_FHECF, Crypto_Correct_FHECF(header, sizeof(header)));
+        ASSERT_EQ(0, memcmp(received, header, sizeof(header)));
+    }
+}
+
 UTEST(AOS_PROCESS, AOS_FHECF_TEST)
 {
     remove("sa_save_file.bin");
@@ -2131,12 +2204,11 @@ UTEST(AOS_PROCESS, AOS_FHECF_TEST)
                                                              AOS_NO_IZ, 0,      24, AOS_NO_OCF,   1};
     Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(AOS_UT_Managed_Parameters);
     status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
-    // Test frame setup
-    char *framed_aos_h   = "40C000000000da8400050000000000000000000000001EA5";
-    char *framed_aos_b   = NULL;
-    int   framed_aos_len = 0;
-    hex_conversion(framed_aos_h, &framed_aos_b, &framed_aos_len);
+    const uint8_t original[24] = {0x40, 0xC0, 0, 0, 0, 0, 0xD5, 0xFA, 0, 5, [22] = 0x6F, [23] = 0x06};
+    uint8_t       frame[sizeof(original)];
+    memcpy(frame, original, sizeof(frame));
 
     SecurityAssociation_t *sa_ptr = NULL;
     sa_if->sa_get_from_spi(10, &sa_ptr); // Disable SPI 10
@@ -2155,27 +2227,151 @@ UTEST(AOS_PROCESS, AOS_FHECF_TEST)
     ekp               = key_if->get_key(sa_ptr->ekid);
     ekp->key_state    = KEY_ACTIVE;
 
-    AOS_t *aos_frame;
-    aos_frame = malloc(sizeof(uint8_t) * AOS_SIZE);
-    memset(aos_frame, 0, (sizeof(uint8_t) * AOS_SIZE));
-
-    status = Crypto_AOS_ProcessSecurity((uint8_t *)framed_aos_b, framed_aos_len, aos_frame, &processed_aos_len);
+    AOS_t aos_frame = {0};
+    status          = Crypto_AOS_ProcessSecurity(frame, sizeof(frame), &aos_frame, &processed_aos_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0xD5FA, aos_frame.aos_header.fhecf);
 
-    printf("Framed: %04x\nProcessed: %04x\n", (uint16_t)(((uint8_t)framed_aos_b[6] << 8) | (uint8_t)framed_aos_b[7]),
-           aos_frame->aos_header.fhecf);
-    ASSERT_EQ(aos_frame->aos_header.fhecf, (uint16_t)(((uint8_t)framed_aos_b[6] << 8) | (uint8_t)framed_aos_b[7]));
+    // Two damaged parity symbols are repaired before checking the original frame CRC.
+    frame[6] ^= 0x20;
+    frame[7] ^= 0x03;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_AOS_ProcessSecurity(frame, sizeof(frame), &aos_frame, &processed_aos_len));
+    ASSERT_EQ(0xD5FA, aos_frame.aos_header.fhecf);
+    ASSERT_EQ(0xF5, frame[6]);
+    ASSERT_EQ(0xF9, frame[7]);
+    memcpy(frame, original, sizeof(frame));
 
-    Crypto_aosPrint(aos_frame);
+    // A damaged channel ID and parity symbol must be corrected before lookup and FECF validation.
+    frame[1] ^= 0x01;
+    frame[7] ^= 0x01;
+    status = Crypto_AOS_ProcessSecurity(frame, sizeof(frame), &aos_frame, &processed_aos_len);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, aos_frame.aos_header.vcid);
+    ASSERT_EQ(0xD5FA, aos_frame.aos_header.fhecf);
+    ASSERT_EQ(0xC1, frame[1]);
+    ASSERT_EQ(0xFB, frame[7]);
 
-    for (int i = 0; i < sa_ptr->shsnf_len; i++)
-    {
-        printf("ARSN[%d] : %02x\n", i, sa_ptr->arsn[i]);
-    }
+    AOS_UT_Managed_Parameters.vcid         = 1;
+    AOS_UT_Managed_Parameters.aos_has_fhec = AOS_NO_FHEC;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(AOS_UT_Managed_Parameters));
+    status = Crypto_AOS_ProcessSecurity_WithFHEC(frame, sizeof(frame), &aos_frame, &processed_aos_len, AOS_HAS_FHEC);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, aos_frame.aos_header.vcid);
+    ASSERT_EQ(0xD5FA, aos_frame.aos_header.fhecf);
+
+    // Payload errors still fail the frame CRC after successful header correction.
+    frame[21] ^= 0x01;
+    status = Crypto_AOS_ProcessSecurity_WithFHEC(frame, sizeof(frame), &aos_frame, &processed_aos_len, AOS_HAS_FHEC);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_FECF, status);
+
+    memcpy(frame, original, sizeof(frame));
+    frame[0] ^= 0x10;
+    frame[1] ^= 0x10;
+    frame[5] ^= 0x80;
+    uint8_t damaged[sizeof(frame)];
+    memcpy(damaged, frame, sizeof(damaged));
+    status = Crypto_AOS_ProcessSecurity_WithFHEC(frame, sizeof(frame), &aos_frame, &processed_aos_len, AOS_HAS_FHEC);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_FHECF, status);
+    ASSERT_EQ(0, memcmp(damaged, frame, sizeof(frame)));
 
     Crypto_Shutdown();
-    free(framed_aos_b);
-    free(aos_frame);
+}
+
+UTEST(AOS_PROCESS, FHECF_RECEIVE_MODE_MUST_MATCH_MANAGED_CHANNEL)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_FALSE, AOS_IGNORE_ANTI_REPLAY_TRUE, AOS_CHECK_FECF_FALSE, 0x3F,
+                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    uint8_t                     protected_frame[]              = {0x40, 0xC0, 0, 0, 0, 0, 0xD5, 0xFA, 0, 0, 0xAB};
+    uint8_t                     unprotected_frame[]            = {0x40, 0xC1, 0, 0, 0, 0, 0, 0, 0xAB};
+    uint8_t                     unprotected_vcid_with_parity[] = {0x40, 0xC1, 0, 0, 0, 0, 0xF7, 0xE4, 0, 0, 0xAB};
+    AOSGvcidManagedParameters_t protected_channel              = {
+                     1, 3, 0, AOS_NO_FECF, AOS_HAS_FHEC, AOS_NO_IZ, 0, sizeof(protected_frame), AOS_NO_OCF, 1};
+    AOSGvcidManagedParameters_t unprotected_channel = {
+        1, 3, 1, AOS_NO_FECF, AOS_NO_FHEC, AOS_NO_IZ, 0, sizeof(unprotected_frame), AOS_NO_OCF, 1};
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(protected_channel));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(unprotected_channel));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
+
+    SecurityAssociation_t *sa = NULL;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(0, &sa));
+    memset(sa, 0, sizeof(*sa));
+    sa->sa_state       = SA_OPERATIONAL;
+    sa->gvcid_blk.tfvn = 1;
+    sa->gvcid_blk.scid = 3;
+    sa->gvcid_blk.vcid = 1;
+
+    AOS_t    output = {0};
+    uint16_t length = 0;
+    ASSERT_EQ(
+        CRYPTO_LIB_ERR_INVALID_FHECF,
+        Crypto_AOS_ProcessSecurity_WithFHEC(protected_frame, sizeof(protected_frame), &output, &length, AOS_NO_FHEC));
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_FHECF,
+              Crypto_AOS_ProcessSecurity_WithFHEC(unprotected_vcid_with_parity, sizeof(unprotected_vcid_with_parity),
+                                                  &output, &length, AOS_HAS_FHEC));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_AOS_ProcessSecurity_WithFHEC(unprotected_frame, sizeof(unprotected_frame),
+                                                                      &output, &length, AOS_NO_FHEC));
+    ASSERT_EQ(1, output.aos_header.vcid);
+    ASSERT_EQ(1, output.aos_pdu_len);
+    ASSERT_EQ(0xAB, output.aos_pdu[0]);
+    Crypto_Shutdown();
+}
+
+UTEST(AOS_PROCESS, FHECF_CORRECTION_PRECEDES_AUTHENTICATION)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_FALSE, AOS_IGNORE_ANTI_REPLAY_TRUE, AOS_CHECK_FECF_FALSE, 0x3F,
+                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+    enum
+    {
+        PAYLOAD_OFFSET = AOS_BASE_PRIMARYHEADER_SIZE + FHECF_SIZE + SPI_LEN,
+        TAG_SIZE       = 16
+    };
+    uint8_t                     frame[PAYLOAD_OFFSET + 1 + TAG_SIZE] = {0x40, 0xC0, 0, 0, 0, 0, 0xD5, 0xFA, 0, 0, 0xAB};
+    AOSGvcidManagedParameters_t parameters = {1,          3, 0, AOS_NO_FECF, AOS_HAS_FHEC, AOS_NO_IZ, 0, sizeof(frame),
+                                              AOS_NO_OCF, 1};
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(parameters));
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init());
+
+    SecurityAssociation_t *sa = NULL;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(0, &sa));
+    memset(sa, 0, sizeof(*sa));
+    sa->sa_state       = SA_OPERATIONAL;
+    sa->gvcid_blk.tfvn = 1;
+    sa->gvcid_blk.scid = 3;
+    sa->ast            = 1;
+    sa->akid           = 130;
+    sa->acs            = CRYPTO_MAC_HMAC_SHA256;
+    sa->acs_len        = 1;
+    sa->stmacf_len     = TAG_SIZE;
+    sa->abm_len        = PAYLOAD_OFFSET + 1;
+    memset(sa->abm, 0xFF, sa->abm_len);
+
+    crypto_key_t *key = key_if->get_key(sa->akid);
+    uint8_t       pdu;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS,
+              cryptography_if->cryptography_authenticate(&pdu, 1, frame + PAYLOAD_OFFSET, 1, key->value, key->key_len,
+                                                         sa, NULL, 0, frame + PAYLOAD_OFFSET + 1, TAG_SIZE, frame,
+                                                         PAYLOAD_OFFSET + 1, CRYPTO_CIPHER_NONE, sa->acs, NULL));
+
+    AOS_t    output = {0};
+    uint16_t length = 0;
+    frame[5] ^= 0x80;
+    frame[6] ^= 0x10;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_AOS_ProcessSecurity(frame, sizeof(frame), &output, &length));
+    ASSERT_EQ(0, output.aos_header.rf);
+    ASSERT_EQ(0xD5FA, output.aos_header.fhecf);
+    ASSERT_EQ(1, output.aos_pdu_len);
+    ASSERT_EQ(0xAB, output.aos_pdu[0]);
+
+    frame[PAYLOAD_OFFSET] ^= 0x01;
+    ASSERT_EQ(CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR, Crypto_AOS_ProcessSecurity(frame, sizeof(frame), &output, &length));
+    Crypto_Shutdown();
 }
 
 UTEST(AOS_PROCESS, AOS_6BYTE_TEST)

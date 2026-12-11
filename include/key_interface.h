@@ -45,5 +45,15 @@ typedef struct
 KeyInterface get_key_interface_custom(void);
 KeyInterface get_key_interface_internal(void);
 KeyInterface get_key_interface_kmc(void);
+KeyInterface get_key_interface_file(void);
+
+/* File mappings must be configured before Crypto_Init; shutdown clears them.
+ * Paths are copied. Keys are loaded atomically at initialization, not on lookup.
+ * These configuration functions, like Crypto_Init/Shutdown, require external serialization.
+ */
+#define KEY_FILE_PATH_MAX  512
+#define KEY_FILE_MAX_BYTES 2048
+int32_t Crypto_Config_Key_File(uint32_t key_id, const char *path, uint32_t expected_key_len, uint8_t key_state);
+int32_t Crypto_Clear_Key_File_Config(void);
 
 #endif // KEY_INTERFACE_H

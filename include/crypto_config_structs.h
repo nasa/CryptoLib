@@ -37,7 +37,8 @@ typedef enum
     KEY_TYPE_UNINITIALIZED = 0,
     KEY_TYPE_CUSTOM,
     KEY_TYPE_INTERNAL,
-    KEY_TYPE_KMC
+    KEY_TYPE_KMC,
+    KEY_TYPE_FILE
 } KeyType;
 typedef enum
 {

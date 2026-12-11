@@ -24,6 +24,9 @@
 #include "crypto_error.h"
 #include "sa_interface.h"
 #include "utest.h"
+#ifdef CRYPTO_MULTITHREADED
+#include <pthread.h>
+#endif
 
 /**
  * @brief Unit Test: No Crypto_Init()
@@ -279,6 +282,143 @@ UTEST(TC_APPLY_SECURITY, HAPPY_PATH_AUTH_ENC)
     free(ptr_enc_frame);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, return_val);
 }
+
+#ifdef CRYPTO_MULTITHREADED
+typedef struct
+{
+    pthread_mutex_t *start;
+    uint8_t         *input;
+    uint16_t         input_len;
+    uint8_t         *output;
+    uint16_t         output_len;
+    int32_t          status;
+} TcApplyThread;
+
+static void *apply_tc_from_thread(void *arg)
+{
+    TcApplyThread *call = arg;
+    pthread_mutex_lock(call->start);
+    pthread_mutex_unlock(call->start);
+    call->status = Crypto_TC_ApplySecurity(call->input, call->input_len, &call->output, &call->output_len);
+    return NULL;
+}
+
+typedef struct
+{
+    pthread_mutex_t *start;
+    uint8_t          input[TC_MAX_FRAME_SIZE];
+    int              input_len;
+    int32_t          status;
+} TcProcessThread;
+
+static void *process_tc_from_thread(void *arg)
+{
+    TcProcessThread *call   = arg;
+    TC_t             output = {0};
+    pthread_mutex_lock(call->start);
+    pthread_mutex_unlock(call->start);
+    call->status = Crypto_TC_ProcessSecurity(call->input, &call->input_len, &output);
+    return NULL;
+}
+
+UTEST(TC_APPLY_SECURITY, CONCURRENT_FRAME_OPERATIONS_SERIALIZE_COUNTERS)
+{
+    remove("sa_save_file.bin");
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init_TC_Unit_Test());
+    SecurityAssociation_t *sa = NULL;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(1, &sa));
+    sa->sa_state = SA_NONE;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(4, &sa));
+    sa->sa_state       = SA_OPERATIONAL;
+    sa->gvcid_blk.vcid = 0;
+    sa->arsn_len       = 0;
+    sa->ekid           = 130;
+    ASSERT_TRUE(sa->iv_len > 0 && sa->shivf_len > 0);
+    memset(sa->iv, 0, sa->iv_len);
+    sa->iv[sa->iv_len - 1]             = 1;
+    crypto_config_tc.process_sdls_pdus = TC_PROCESS_SDLS_PDUS_FALSE;
+
+    char *input     = NULL;
+    int   input_len = 0;
+    hex_conversion("20030015000080d2c70008197f0b00310000b1fe3128", &input, &input_len);
+
+    enum
+    {
+        THREAD_COUNT = 8,
+        IV_OFFSET    = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN
+    };
+    pthread_t       threads[THREAD_COUNT];
+    TcApplyThread   calls[THREAD_COUNT] = {0};
+    pthread_mutex_t start               = PTHREAD_MUTEX_INITIALIZER;
+    ASSERT_EQ(0, pthread_mutex_lock(&start));
+    int started = 0;
+    for (; started < THREAD_COUNT; started++)
+    {
+        calls[started].start     = &start;
+        calls[started].input     = (uint8_t *)input;
+        calls[started].input_len = input_len;
+        if (pthread_create(&threads[started], NULL, apply_tc_from_thread, &calls[started]) != 0)
+        {
+            break;
+        }
+    }
+    pthread_mutex_unlock(&start);
+    for (int i = 0; i < started; i++)
+    {
+        pthread_join(threads[i], NULL);
+    }
+    ASSERT_EQ(THREAD_COUNT, started);
+    int first_frame = -1;
+    for (int i = 0; i < started; i++)
+    {
+        ASSERT_EQ(CRYPTO_LIB_SUCCESS, calls[i].status);
+        ASSERT_TRUE(calls[i].output_len >= IV_OFFSET + sa->shivf_len);
+        if (calls[i].output[IV_OFFSET + sa->shivf_len - 1] == 1)
+        {
+            first_frame = i;
+        }
+        for (int j = 0; j < i; j++)
+        {
+            ASSERT_NE(0, memcmp(calls[i].output + IV_OFFSET, calls[j].output + IV_OFFSET, sa->shivf_len));
+        }
+    }
+    ASSERT_TRUE(first_frame >= 0);
+
+    // Start the receiver just before the first transmitted IV.
+    memset(sa->iv, 0, sa->iv_len);
+    TcProcessThread receive_calls[2] = {0};
+    ASSERT_EQ(0, pthread_mutex_lock(&start));
+    started = 0;
+    for (; started < 2; started++)
+    {
+        receive_calls[started].start     = &start;
+        receive_calls[started].input_len = calls[first_frame].output_len;
+        memcpy(receive_calls[started].input, calls[first_frame].output, calls[first_frame].output_len);
+        if (pthread_create(&threads[started], NULL, process_tc_from_thread, &receive_calls[started]) != 0)
+        {
+            break;
+        }
+    }
+    pthread_mutex_unlock(&start);
+    for (int i = 0; i < started; i++)
+    {
+        pthread_join(threads[i], NULL);
+    }
+    pthread_mutex_destroy(&start);
+    ASSERT_EQ(2, started);
+    int32_t first_status  = receive_calls[0].status;
+    int32_t second_status = receive_calls[1].status;
+    ASSERT_TRUE((first_status == CRYPTO_LIB_SUCCESS && second_status == CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW) ||
+                (second_status == CRYPTO_LIB_SUCCESS && first_status == CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW));
+
+    for (int i = 0; i < THREAD_COUNT; i++)
+    {
+        free(calls[i].output);
+    }
+    free(input);
+    Crypto_Shutdown();
+}
+#endif
 
 /**
  * @brief Unit Test: Nominal Authorized Encryption With Partial IV Rollover, increment static IV

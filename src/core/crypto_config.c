@@ -336,6 +336,14 @@ int32_t Crypto_Init(void)
                 return CRYPTO_LIB_ERROR;
             }
         }
+        else if (crypto_config_global.key_type == KEY_TYPE_FILE)
+        {
+            key_if = get_key_interface_file();
+            if (key_if == NULL)
+            {
+                return CRYPTO_LIB_ERROR;
+            }
+        }
         else if (crypto_config_global.key_type == KEY_TYPE_KMC)
         {
             key_if = get_key_interface_kmc();
@@ -961,6 +969,11 @@ int32_t Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(AOSGvcidManagedParameters
     else if (gvcid_managed_parameters_struct.max_frame_size < AOS_BASE_PRIMARYHEADER_SIZE + SPI_LEN)
     {
         status = CRYPTO_LIB_ERR_AOS_MAN_PARAM_FL_TOO_SHORT;
+    }
+    else if (gvcid_managed_parameters_struct.aos_has_iz == AOS_HAS_IZ &&
+             gvcid_managed_parameters_struct.aos_iz_len > MAX_IZ_LEN)
+    {
+        status = CRYPTO_LIB_ERR_INVALID_AOS_IZ_LENGTH;
     }
     else
     {

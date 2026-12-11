@@ -1,100 +1,148 @@
-# Environment
+# Environment and building
 
-Environment and dependency details may be found within `./support/Dockerfile`. If running via docker, dependencies will be installed automatically.
+## Requirements
 
-If building locally, ensure all dependencies below are met.
+CryptoLib requires CMake 3.14 or newer, a C compiler with GCC/Clang cleanup-attribute support, and the development libraries for the selected modules.
 
+For the standard libgcrypt build on Ubuntu, the core packages are:
 
-*Note:* Theses dependencies are for the default internal build, other builds may vary.
+```text
+build-essential cmake libgcrypt20-dev
+```
 
-## Dependencies
-### Running
-| __Apt:__        |                       |
-|-----------------|-----------------------|
-| autoconf        | automake              |
-| ca-certificates | cmake                 |
-| curl            | g++-multilib          |
-| gcc-multilib    | gettext               |
-| git             | gdb                   |
-| lcov            | libcurl4-openssl-dev  | 
-| libmariadb-dev  | libmariadb-dev-compat |
-| libtool         | unzip                 |
-| make            | python3-dev           |
-| python3-pip     | build-essential       |
+Additional features require additional dependencies:
 
-<br />
+| Feature | Dependency |
+| --- | --- |
+| KMC Crypto Service | libcurl development files |
+| MariaDB SA database | MariaDB client development files and `mysql_config` |
+| wolfSSL backend | wolfSSL built with the required AES modes |
+| Coverage | `lcov`/`gcov` |
+| Documentation | Python, Sphinx 8+, MyST Parser, Read the Docs theme |
+| Fuzzing | AFL++ toolchain |
 
-| __Web:__           |                       |
-|--------------------|-----------------------|
-| libgpg-error 1.50  | libgcrypt 1.11.0      |
+`support/Dockerfile` is the maintained Ubuntu environment definition. It includes the build, test, documentation, wolfSSL, and fuzzing dependencies used by the project.
 
-<br />
-<br />
+## Recommended local build
 
-### Documentation
-| __Apt:__            |                          |
-|---------------------|--------------------------|
-| python3-sphinx      | python3-sphinx-rtd-theme |
-| python3-myst-parser | 
+Use an out-of-source build. CMake options default to `OFF`, so explicitly select the modules needed by the application.
 
-<br />
-<br />
+```bash
+cmake -S . -B build \
+  -DCRYPTO_LIBGCRYPT=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON
+cmake --build build
+```
 
-## Building
-There are numerous configurations when building CryptoLib.  References to necessary build flags can be found within `./support/scripts/`.  For example to build the current internal build:
+The shared library is produced as `build/libcryptolib.so`. Without `SYSTEM_INSTALL`, the default standalone install prefix is `./install`:
 
-> Clone the CryptoLib repo. Switch to the desired branch. Currently, integration efforts are occurring in the _main_ branch.
-> * cd Cryptolib
-> * cmake -DCODECOV=1 -DDEBUG=1 -DTEST=1 -DTEST_ENC=1 .
-> * make
-> * make test
+```bash
+cmake --install build
+```
 
-This will build the internal debug environment, with code coverage, testing, and encryption testing.
+Set `-DSYSTEM_INSTALL=ON` to use CMake's normal system prefix, or set `-DCMAKE_INSTALL_PREFIX=/path` explicitly.
 
-*Other Build Configurations:*
-> * KMC, Minimal, WolfSSL, and other configurations have convenience scripts which can be referenced within the `./support/scripts/` directory.
+### Locating wolfSSL
 
-*Code Coverage:*
-With the DCODECOV Flag set, users may produce code coverage results similarly to the code below:
-> * cmake -DMYSQL=1 -DENCTEST=1 -DDEBUG=1 -DCODECOV=1 ../
-> * make
-> * make gcov
+`CRYPTO_WOLFSSL=ON` requires the wolfSSL development headers and library. CMake searches standard installation
+prefixes. For a separate installation, pass `-DWOLFSSL_ROOT=/path/to/wolfssl` (the directory containing `include/`
+and `lib/` or `lib64/`), or set `CMAKE_PREFIX_PATH`. For separate header and library locations, set
+`WOLFSSL_INCLUDE_DIR` to the directory containing `wolfssl/` and `WOLFSSL_LIBRARY` to the full library filename.
+The selected include path is also passed to wolfSSL-specific tests.
 
-This will produce local coverage reports in /build/coverage, with the HTML results within /build/coverage/results/index.html
+The helper script accepts these CMake arguments, for example:
 
-*Cleanup:*
-> * make clean  -- Cleans Build
-> * make scrub  -- Cleans Code Coverage
+```bash
+./support/scripts/build_wolf.sh -DWOLFSSL_ROOT=/path/to/wolfssl
+```
 
-The two flags (DEBUG and TEST_ENC) can be used simultaneously, or separately. 
+The ML-KEM proof-of-concept tests additionally require wolfSSL with ML-KEM-1024 and HKDF enabled; an older
+installation may support the regular backend without providing `wolfssl/wolfcrypt/wc_mlkem.h`. See
+[Testing and validation](Testing_Validation.md#wolfssl-ml-kem-1024-proof-of-concept) for the test requirements.
 
-*All Build Flags:*
-> * CODECOV -- "Code Coverage" -- Default OFF
-> * CRYPTO_LIBGCRYPT -- "Cryptography Module - Libgcrypt" -- Default ON
-> * CRYPTO_KMC -- "Cryptography Module - KMC" -- Default OFF
-> * CRYPTO_WOLFSSL -- "Cryptography Module - WolfSSL" -- Default OFF
-> * CRYPTO_CUSTOM -- "Cryptography Module - CUSTOM" -- Default OFF
-> * CRYPTO_CUSTOM_PATH -- "Cryptography Module - CUSTOM PATH" -- Default OFF
-> * DEBUG -- "Debug" -- Default OFF
-> * KEY_CUSTOM -- "Key Module - Custom"-- Default  OFF
-> * KEY_CUSTOM_PATH -- "Custom Key Path" -- Default OFF
-> * KEY_INTERNAL -- "Key Module - Internal" -- Default ON
-> * KEY_KMC -- "Key Module - KMC"-- Default  OFF
-> * MC_CUSTOM -- "Monitoring and Control - Custom" -- Default OFF
-> * MC_CUSTOM_PATH -- "Custom Monitoring and Control path" -- Default OFF
-> * MC_DISABLED -- "Monitoring and Control - Disabled" -- Default OFF
-> * MC_INTERNAL -- "Monitoring and Control - Internal" -- Default ON
-> * SA_CUSTOM -- "Security Association - Custom" -- Default OFF
-> * SA_CUSTOM_PATH -- "Custom Security Association Path" -- Default OFF
-> * SA_INTERNAL -- "Security Association - Internal" -- Default ON
-> * SA_MARIADB -- "Security Association - MariaDB" -- Default OFF
-> * SUPPORT -- "Support" -- Default OFF
-> * SYSTEM_INSTALL -- "SystemInstall" -- Default OFF
-> * TEST -- "Test" -- Default OFF
-> * SA_FILE -- "Save Security Association to File" -- Default OFF
-> * KEY_VALIDATION -- "Validate existence of key duplication"-- Default OFF
+## Development build and tests
 
-> * KMC_MDB_RH "KMC-MDB-RedHat-Integration-Testing" -- Default OFF 
-> * KMC_MDB_DB "KMC-MDB-Debian-Integration-Testing" -- Default OFF 
+```bash
+cmake -S . -B build \
+  -DCRYPTO_LIBGCRYPT=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON \
+  -DTEST=ON \
+  -DSA_FILE=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
-> * CRYPTO_EPROC "Enables building of Extended Procedures -- Default OFF (CURRENTLY A WIP - Not ready for Operations)
+`TEST=ON` enables AddressSanitizer and the CTest targets. `DEBUG=ON` additionally enables the library's verbose protocol/debug macros; it produces substantial output and is not required merely to compile with debug symbols.
+
+The repository-level convenience targets rebuild into `./build`:
+
+```bash
+make internal   # libgcrypt + internal key/MC/SA modules and tests
+make kmc        # KMC/MariaDB integration configuration
+make wolf       # libgcrypt + wolfSSL, including the optional ML-KEM tests
+make ep         # internal build with Extended Procedures
+make minimal    # compile with all optional CMake modules disabled
+make docs       # build the Sphinx wiki through the project container
+make clean      # remove build and generated documentation output
+```
+
+These targets invoke scripts under `support/scripts/`. Review a script before using it when local services, credentials, or KMC/MariaDB integration are involved.
+
+## CMake options
+
+All options below default to `OFF` unless a value is supplied.
+
+### Cryptography backends
+
+| Option | Purpose |
+| --- | --- |
+| `CRYPTO_LIBGCRYPT` | Compile and link the libgcrypt backend |
+| `CRYPTO_WOLFSSL` | Compile and link the wolfSSL backend |
+| `CRYPTO_KMC` | Compile the HTTP KMC Crypto Service backend |
+| `CRYPTO_CUSTOM` | Compile a custom cryptography module |
+| `CRYPTO_CUSTOM_PATH` | Path used for the custom cryptography module |
+
+### Key, monitoring, and SA modules
+
+| Option | Purpose |
+| --- | --- |
+| `KEY_INTERNAL`, `KEY_FILE`, `KEY_KMC`, `KEY_CUSTOM` | Enable key-service implementations |
+| `MC_INTERNAL`, `MC_DISABLED`, `MC_CUSTOM` | Enable monitoring/control implementations |
+| `SA_INTERNAL`, `SA_MARIADB`, `SA_CUSTOM` | Enable SA database implementations |
+| `KEY_CUSTOM_PATH`, `MC_CUSTOM_PATH`, `SA_CUSTOM_PATH` | Custom implementation paths |
+| `MC_LOG_CUSTOM_PATH` | Override the internal MC log path |
+| `SA_FILE` | Enable persistence of the in-memory SA database |
+| `SA_SAVE_DIRECTORY` | Absolute directory for in-memory SA files. The directory must be owned by the process user and writable only by that user. The default is the working directory. |
+| `KEY_VALIDATION` | Enable duplicate-key validation |
+
+### Build features
+
+| Option | Purpose |
+| --- | --- |
+| `TEST` | Build/register unit tests and enable AddressSanitizer |
+| `DEBUG` | Enable verbose CryptoLib debug macros |
+| `CODECOV` | Add gcov instrumentation and the `gcov` target |
+| `ENABLE_FUZZING` | Build the AFL++ fuzz harness |
+| `MULTITHREADED` | Enable pthread frame locking and the concurrency test. Defaults to `OFF`. |
+| `CRYPTO_EPROC` | Enable experimental SDLS Extended Procedures |
+| `SUPPORT` | Build the standalone support executable. Requires `MULTITHREADED=ON`. |
+| `STANDALONE_TCP` | Enable standalone TCP support |
+| `SYSTEM_INSTALL` | Use the normal CMake system install prefix |
+| `KMC_MDB_DB`, `KMC_MDB_RH` | Enable Debian/RHEL KMC-MariaDB integration tests |
+
+The cache values `MAC_SIZE`, `IV_SIZE`, `NUM_SA`, and `NUM_KEYS` override compile-time limits. The four `CRYPTO_*_PORT` values configure standalone TCP ports.
+
+## Documentation build
+
+To build without the project container:
+
+```bash
+python3 -m pip install -r docs/wiki/requirements.txt
+sphinx-build -W -b html docs/wiki docs/wiki/_build
+```
+
+Open `docs/wiki/_build/index.html` after the build completes.

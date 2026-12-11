@@ -2231,10 +2231,11 @@ UTEST(TM_PROCESS, TM_OCF_TEST)
     test_association->gvcid_blk.scid = 44;
     test_association->gvcid_blk.vcid = 0;
 
+    uint32_t initial_fsr = Crypto_Get_FSR();
     status = Crypto_TM_ProcessSecurity((uint8_t *)framed_tm_b, framed_tm_len, tm_frame, &processed_tm_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
-
-    printf("FSR: %08X\n", Crypto_Get_FSR());
+    ASSERT_EQ(OCF_SIZE, tm_frame->tm_sec_trailer.ocf_field_len);
+    ASSERT_EQ(initial_fsr, Crypto_Get_FSR());
 
     Crypto_tmPrint(tm_frame);
 

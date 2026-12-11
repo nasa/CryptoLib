@@ -15,8 +15,6 @@
 # NASA IV&V
 # jstar-development-team@mail.nasa.gov
 
-find_package(Threads REQUIRED)
-
 # Standalone
 include_directories("./standalone")
 add_executable(standalone 
@@ -25,4 +23,4 @@ target_compile_definitions(standalone PUBLIC
     $<$<BOOL:${STANDALONE_TCP}>:STANDALONE_TCP=1>
     $<$<NOT:$<BOOL:${STANDALONE_TCP}>>:STANDALONE_TCP=0>
 )
-target_link_libraries(standalone crypto pthread)
+target_link_libraries(standalone crypto Threads::Threads)

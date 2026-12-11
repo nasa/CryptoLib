@@ -1,127 +1,158 @@
-# Testing and Validation
+# Testing and validation
 
-## Version History
+CryptoLib's current automated tests live under `test/` and are registered with CTest by `test/CMakeLists.txt`. Tests are built only when CMake is configured with `-DTEST=ON`.
 
-| Version # | Author | Revision Date | Peer Reviewer | Revision Reason |
-| --------- | ------ | ------------- | ------------- | --------------- |
-| Test Plan and Procedures 11/19/2021 | R. Brown, D. Cutright, S. Zemerick | 11/19/2021 | Justin Morris, John Lucas | Initial |
-| 1.0   | R. Brown, D. Cutright, S. Zemerick | 12/02/2021 | Justin Morris, John Lucas | Scheduled Release |
-| 1.0.2 | R. Brown, D. Cutright, S. Zemerick | 01/31/2022 | Justin Morris, John Lucas | Scheduled Release |
-| 1.1.0 | R. Brown, D. Cutright, S. Zemerick | 03/11/2022 | Justin Morris, John Lucas | Scheduled Release |
-| 1.1.1 | R. Brown, J. Lucas, S.Zemerick | 09/20/2022 | Justin Morris | Wiki Updates |
-| 1.3.0 | R. Brown, D. Cutright | 12/13/2023 | J. Lucas | Scheduled Release | 
-| 1.3.1 | R.Brown | 01/10/2024 | J. Lucas | Scheduled Documentation Refresh | 
-***
+## Running the standard suite
 
+Configure a libgcrypt/internal-services test build:
 
-## Reference Documentation
+```bash
+cmake -S . -B build \
+  -DCRYPTO_LIBGCRYPT=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON \
+  -DTEST=ON \
+  -DSA_FILE=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
-| # | Document | Title | Description |
-| - | -------- | ----- | ----------- |
-| 1 | CryptoLib_FY22_Task_Plan_draft01.docx | CryptoLib Task Plan, Draft 01, 10/29/2021 | Task Plan developed by both ITC and JPL MGSS |
-| 2 | 2021-11-05 CryptoLib Engineering Release Draft Docs Final.pdf | CryptoLib: 1st Engineering Release and API Draft Documentation 11/05/2021 | Engineering Release, API Documentation, and Task Plan Management Document |
+`TEST=ON` adds AddressSanitizer to the C build. A test run is successful only when every registered CTest exits successfully and reports no sanitizer failure.
 
+Executables are copied to `build/bin`. Run one directly for its detailed assertions, for example:
 
-***
+```bash
+./build/bin/ut_tc_process
+./build/bin/ut_tm_apply
+```
 
-## Introduction
+The bundled `utest.h` runner also accepts `--list-tests` to list the cases in an executable.
 
-This Test Plan and Procedures document describes the CryptoLib V&V testing that will be performed by the NASA IV&V Independent Test Capability (ITC) Team.  The ITC Team is collaborating with the JPL AMMOS team to provide a telecommand (TC) CCSDS SDLS encryption C library.  This plan describes in detail the testing scope, testing methods, frameworks, and how the results will be managed and maintained.  This plan is meant to serve as a “living” document and will be updated as the Test Plan changes and matures.
+## Test organization
 
-This wiki document maintains and tracks the methods necessary to adequately test CryptoLib.  The sections herein will be used to define an approach that will be used to fully test CryptoLib's functionality in different scenarios.  These scenarios include but are not limited to, unit testing, validation testing, and system testing.  
+| Location | Purpose |
+| --- | --- |
+| `test/unit/` | Protocol, configuration, cryptography, SA persistence, and Extended Procedure unit tests |
+| `test/kmc/` | KMC Crypto Service, CAM, MariaDB, Base64, and TC/TM/AOS integration-oriented tests |
+| `test/core/` | Shared test utilities |
+| `test/include/` | Test runner and test declarations |
+| `support/fuzz/` | AFL++ harness and corpus generator |
 
-***
+The standard CTest set covers TC, TM, and AOS apply/process paths, global configuration, common cryptographic helpers, and AES-GCM-SIV. Additional tests are conditional:
 
-## CryptoLib Introduction
+- `CRYPTO_EPROC=ON` registers Extended Procedure key-management, SA-management, and monitoring/control tests.
+- `SA_FILE=ON` registers SA persistence tests.
+- `KEY_FILE=ON` registers file-key loading and validation tests. With libgcrypt, internal SAs, and internal monitoring
+  enabled, the same suite also checks a TM AES-GCM round trip and rejection of inactive or missing keys.
+- `KMC_MDB_DB=ON` or `KMC_MDB_RH=ON` registers the KMC/MariaDB test set, including TC, TM, AOS, KMC crypto, MariaDB, and encoding tests.
+- AES-GCM-SIV is omitted from the CTest registration for a wolfSSL build.
 
-The CryptoLib library is a C library with public API functions that are meant to be called from a library user. For example, for TC encryption, the user provides an unencrypted transfer frame (TF) to the Crypto_TC_ApplySecurity() function and the function returns an encrypted TF for uplinking to the spacecraft.  
+Some source files under `test/kmc/` are intentionally not registered because they require unavailable CAM or mTLS environments. `test/CMakeLists.txt` is the source of truth for the tests executed by CTest.
 
-***
+## What is validated
 
-## Testing Strategy
+The unit tests exercise:
 
-The Testing Strategy for each category is described below. Each category will utilize a combination of test strategies that can include: 1) Compatibility Testing, 2) Unit Testing, 3) Validation Testing, 4) System Testing, 5) Regression Testing, and 6) Static Code Analysis using [Klocwork](https://www.perforce.com/products/klocwork). 
+- Clear, encryption-only, authentication-only, and authenticated-encryption services.
+- TC, TM, and AOS frame parsing and generation.
+- FECF, optional frame fields, padding, and buffer-capacity checks.
+- IV and ARSN anti-replay windows, rollover, replay rejection, and persistent state updates.
+- Key state, key length, SA state, SPI/GVCID/MAP-ID selection, and malformed-frame errors.
+- libgcrypt and optional backend integration behavior.
+- Known-answer vectors, including NIST-derived AES vectors, where applicable.
+- Error paths and regressions for bounds, underflow, and invalid configuration handling.
 
-***
+These tests validate CryptoLib's use of a cryptographic backend; they are not a certification of the backend itself.
 
-## API Functionality
+## wolfSSL ML-KEM-1024 proof of concept
 
-The API functionality will primarily be tested through Unit Tests.  Unit Tests are designed to test the inputs, outputs, and functionality of the API functions.  Also, Unit Tests will be executed automatically on the github.com server and serve as first-check regression testing for new functionality.  The Table below lists the API functions that are currently being Unit Tested.  Please note that this is a current snapshot and Unit Tests are added often. 
+The optional `ut_wolf_mlkem` executable uses wolfCrypt's standardized ML-KEM-1024 implementation. It requires a
+wolfSSL build providing `wolfssl/wolfcrypt/wc_mlkem.h`, ML-KEM-1024 key generation, encapsulation, decapsulation,
+and HKDF with SHA-256. Legacy Kyber-only builds are insufficient.
 
-Each of the unit tests are named in such a manner that what is being tested is mostly distinguishable by their naming convention.  Tests can easily be listed by calling the specific unit testing application with the –lists-tests flag.  These tests will be listed in set.name fashion.  As can be seen above the current tests are being utilized to test nominal paths, and the functionality of TC_ApplySecurity when functions like CryptoInit are not called, or bad information is passed.  They are also being utilized to test that encryption is being applied properly, and that libgcrypt is being utilized in a correct manner.  
+```bash
+cmake -S . -B build-wolf-mlkem \
+  -DCRYPTO_WOLFSSL=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON \
+  -DTEST=ON \
+  -DTEST_WOLFSSL_MLKEM=ON
+cmake --build build-wolf-mlkem --target ut_wolf_mlkem
+ctest --test-dir build-wolf-mlkem -R '^UT_WOLF_MLKEM$' --output-on-failure
+```
 
-***
+Tests cover shared-secret agreement, truncated ciphertext rejection, and ML-KEM's implicit rejection of modified
+ciphertexts. Separate TM and AOS cases transport the 1,568-byte public key and ciphertext in AES-256-GCM frames
+using a test-only provisioned key, derive matching traffic keys with HKDF-SHA256, and protect a subsequent frame
+with those keys. Each frame round trip also checks rejection of a modified GCM tag. Both KEM messages fit in
+1,604-byte frames with the selected header, SPI, IV, and tag; this exceeds the current TC frame limit.
 
-## Compatibility Testing
+The tests use static storage for large buffers and key objects and do not explicitly allocate memory; wolfCrypt
+may allocate internally according to its build configuration. This is a test-only demonstration, not a production
+rekey protocol, new SDLS algorithm identifier, or change to CryptoLib's public API. Anti-replay checks are disabled
+in the fixture to allow its sender and receiver to share one SA. These tests are omitted unless explicitly enabled.
 
-The codebase must be capable of building within the Ubuntu, and RedHat Operating Systems.
+## KMC and MariaDB tests
 
-The testing of CryptoLib within the Ubuntu operating system has all been automated through the use of GitHub’s Continuous Integration and Continuous Deployment (CI/CD) capabilities.  When code is pushed to main branches, or pull requests are created, several containers are created that test various builds with differing flags used to enable different features within the software – some of which include debug builds, MySQL capabilities, and the ability to swap between LibGCrypt and KMC capabilities.  Each of these automated containers verify the different types of builds and combination of builds, and in addition to this, verify that unit tests and validation tests properly execute and pass.  Code coverage is also automatically performed to guarantee that all functionality has been properly tested within the codebase.
-Redhat based tests will need to be run manually by a developer.  A KMC-centric container is in development which will allow for automated RHEL testing, however this is currently a manual process.
+KMC tests require external services, certificates/credentials, and database state. The `make kmc` target invokes `support/scripts/build_kmc.sh`, which enables both internal and KMC/MariaDB modules and the Debian integration-test definitions.
 
-Pass or fail criteria is based on the ability of the codebase to be built within the respective operating systems (cmake / make), as well as the ability to run unit and validation tests (make test).  The inability to do so will result in a failure of these scenarios.
+Do not expect that suite to pass against an arbitrary local environment. Use the matching DCS/KMC environment and review the active configuration before running it. Never commit service credentials, private keys, or generated authentication cookies.
 
-Testing begins upon the trigger of new code to a main branch of the CryptoLib repository, or upon a new pull request.  Additionally, a new tag or release of the codebase will trigger Test Entry automatically for Ubuntu through the GitHub automated CI/CD, and manual efforts for the CentOS environment.
+## Coverage
 
-Testing is not performed in an automated fashion within feature or bug branches within the project repository.  This testing is done manually by developers prior to merging branches, or creating pull requests.  Automated testing resumes during and after a branch’s merge.
+Configure with `-DCODECOV=ON` in addition to `-DTEST=ON`, build, and run:
 
-***
+```bash
+cmake --build build --target gcov
+```
 
-### Current Tests
+The current CMake target writes gcov artifacts beneath `build/coverage`. CI also supplies coverage-related compiler flags and uploads generated coverage data.
 
-All Unit Testing, Performance Testing, and Validation testing files are stored in the following location:
+## Fuzzing
 
-/util/src_util/  ut_*, pt_*, et_dt_*
+Fuzzing is a separate build mode:
 
-The results of tests are stored within the pipeline and noted on the front page of the repository when new functionality is added to the main or dev branches.
+```bash
+cmake -S . -B build-fuzz \
+  -DENABLE_FUZZING=ON \
+  -DCRYPTO_LIBGCRYPT=ON \
+  -DKEY_INTERNAL=ON \
+  -DMC_INTERNAL=ON \
+  -DSA_INTERNAL=ON
+cmake --build build-fuzz
+```
 
-***
+The compiler/toolchain must provide AFL++ support. See `support/fuzz/CMakeLists.txt` and `support/fuzz/generate_corpus.py` for the current harness and corpus workflow.
 
-## Encryption / Decryption / Validation Functionality
-Standard AES-256 test vectors are being generated with predefined shared keys and known inputs to ensure that the functions Crypto_TC_ApplySecurity() and Crypto_TC_ProcessSecurity() correctly utilize the libgcrypt library.  Known and existing plaintext/ciphertext test vectors will be utilized as inputs and outputs, and a comparison will be performed to verify that the Crypto_TC_ApplySecurity() function is encrypting as expectedn and that Crypto_TC_ProcessSecurity is decryping as expected.  Please note that these tests are not designed to test the libgcrypt library, but instead, test ITC’s usage and configuration of the library.  
+## Continuous integration
 
-The NIST test cases are found at [https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/CAVP-TESTING-BLOCK-CIPHER-MODES](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/CAVP-TESTING-BLOCK-CIPHER-MODES).  The general idea will be to make use of these vectors within a testing framework that utilizes the Crypto_TC_ApplySecurity and Crypto_TC_ProcessSecurity functions.  The vector plain text will have an appended header and FECF trailer.  The test frame vector will then be digested by these functions and the payload output compared to the cipher text.  
+The GitHub Actions definitions under `.github/workflows/` are the authoritative CI configuration. The current build workflow covers minimal, internal, KMC/DCS, wolfSSL dependency/compatibility, and Rocky Linux configurations. The `build_wolf.sh` script enables both libgcrypt for existing protocol tests and wolfSSL for backend-specific tests, including the ML-KEM proof of concept. CodeQL workflows perform C/C++ analysis, and the formatting workflow checks C and header formatting.
 
-***
+CI triggers and exact environments change over time; consult the workflow files rather than relying on historical branch or operating-system descriptions.
 
-### Validation Tests
+## Validation responsibilities
 
-Validation testing has been automated within the project’s GitHub repository for the Ubuntu Operating System (OS).  Manual efforts are performed to verify testing within the RHEL environments.  Tests are run when code is committed to the main branches of the repository, or upon merge/pull request to these branches.
+Before merging a change:
 
-The tests should be verified as having been performed successfully within the Ubuntu, RHEL OSes.  Manual tests need to be performed within RHEL when the code undergoes a release or tag.
+1. Build every configuration affected by the change.
+2. Run its complete CTest suite with `--output-on-failure`.
+3. Run external KMC/MariaDB tests when those interfaces are affected.
+4. Run the documentation build when wiki or public API documentation changes.
+5. Inspect sanitizer, static-analysis, and coverage results where enabled.
 
-Tests pass if all subtests within a test set complete successfully with expected return values.  The entire test scenario is considered a failure, should any subtest within any test set has failed to successfully complete.
+CryptoLib validates the SDLS-related fields and limits implemented by its configured processing path, but callers remain responsible for supplying a writable buffer of the declared capacity and for enforcing mission-specific requirements outside the library's configured scope.
 
-Tests are performed automatically when merges or commits are made to the main branches of the repository.  These automated tests are only for the Ubuntu OS.  Other operating system tests are performed manually when there is a tag or release of the codebase.
+## Historical test-plan revisions
 
-All automated test results are maintained within the project repository.  These are stored within the actions tab.  Snapshots of the repository are archived when a release or tag is generated for the repository.
-
-Validation testing is not automatically performed within feature or bug branches of the repository.  In order for this to be accomplished, changes to the workflow must be made within the branch to include it within the CI/CD Actions.  Otherwise, these tests must be manually performed.  All developers should perform due-diligence with running tests and verifying that they successfully pass before creating a pull-request, committing to a main repository, or when merging features or bug fixes.
-
-The validation tests make use of NIST vectors with known outputs to verify that TC_APPLYSECURITY and TC_PROCESSSECURITY generate the output that is expected via known output tests through the NIST standard, and referenced from the following page and document: [https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/CAVP-TESTING-BLOCK-CIPHER-MODES](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/CAVP-TESTING-BLOCK-CIPHER-MODES). 
-
-***
-
-## System Testing
-
-| Item to Test | Test Description | 
-| ------------ | ---------------- | 
-| Ground to Spacecraft Communication | Ground -> CryptoLib -> TCP/UDP -> CryptoLib -> Spacecraft |
-| Spacecraft to Ground Communication | Spacecraft -> CryptoLib -> TCP/UDP -> CryptoLib -> Ground |
-
-This testing approach would utilize two instances of CryptoLib.  One side would make use of the library coupled with a ground station, and the second instance would make use of CryptoLib integrated within a spacecraft.  The overall test would verify the communication successfully from one instance to the other (and the reverse) through the CryptoLib software.  This testing would lay the groundwork for implementing the ability to swap out different SDLS implementations on spacecrafts and ground stations.
-
-The test would be performed on the Ubuntu OS within two instances.  One instance being configured for ground station usage, and the second configured for the spacecraft and integrated with representative flight software.
-
-System testing is considered to have passed, if all subtests within test sets complete successfully and return expected values from one instance to the next.  Any type of failure within any subtest or test set is considered a test failure. 
-
-This testing will need to be manually performed upon each release or tag of the repository once the system testing has been fully implemented.
-
-Test for a specific release will be stored within a test results directory that will be archived within that tag or release within the GitHub repository.  
-
-***
-
-## CCSDS SDLS Standard
-
-CryptoLib, and its functions all assume valid frames are passed into the system.  It is up to the user or calling program calling the API to verify and validate these frames as they are passed into the library.
-
+| Version | Revision date | Reason |
+| --- | --- | --- |
+| Initial test plan | 2021-11-19 | Initial test plan and procedures |
+| 1.0 | 2021-12-02 | Scheduled release |
+| 1.0.2 | 2022-01-31 | Scheduled release |
+| 1.1.0 | 2022-03-11 | Scheduled release |
+| 1.1.1 | 2022-09-20 | Wiki update |
+| 1.3.0 | 2023-12-13 | Scheduled release |
+| 1.3.1 | 2024-01-10 | Documentation refresh |
+| Current wiki | 2026-12-03 | Reconciled with the current source tree and CI configuration |

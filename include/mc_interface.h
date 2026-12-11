@@ -18,6 +18,10 @@
 #ifndef MONITORING_AND_CONTROL_INTERFACE_H
 #define MONITORING_AND_CONTROL_INTERFACE_H
 
+#ifndef MC_LOG_PATH
+#define MC_LOG_PATH "log.txt"
+#endif
+
 #include "crypto_error.h"
 #include "crypto_structs.h"
 

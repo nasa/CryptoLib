@@ -18,8 +18,6 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(crypto C)
 
-#set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
-
 #
 # CUSTOM PATH Definiton
 #
@@ -47,11 +45,13 @@ option(ENABLE_FUZZING "Enable fuzz testing" OFF)
 option(KEY_CUSTOM "Key Module - Custom" OFF)
 option(KEY_CUSTOM_PATH "Custom Key Path" OFF)
 option(KEY_INTERNAL "Key Module - Internal" OFF)
+option(KEY_FILE "Key Module - File-backed symmetric keys" OFF)
 option(KEY_KMC "Key Module - KMC" OFF)
 option(MC_CUSTOM "Monitoring and Control - Custom" OFF)
 option(MC_CUSTOM_PATH "Custom Monitoring and Control path" OFF)
 option(MC_DISABLED "Monitoring and Control - Disabled" OFF)
 option(MC_INTERNAL "Monitoring and Control - Internal" OFF)
+option(MULTITHREADED "Serialize concurrent frame operations with pthreads" OFF)
 option(SA_CUSTOM "Security Association - Custom" OFF)
 option(SA_CUSTOM_PATH "Custom Security Association Path" OFF)
 option(SA_INTERNAL "Security Association - Internal" OFF)
@@ -143,6 +143,14 @@ if(SA_FILE)
     add_definitions(-DSA_FILE)
 endif()
 
+set(SA_SAVE_DIRECTORY "" CACHE PATH "Absolute directory for in-memory SA files")
+if(SA_SAVE_DIRECTORY)
+    if(NOT IS_ABSOLUTE "${SA_SAVE_DIRECTORY}")
+        message(FATAL_ERROR "SA_SAVE_DIRECTORY must be absolute")
+    endif()
+    add_compile_definitions(CRYPTO_SA_SAVE_DIRECTORY="${SA_SAVE_DIRECTORY}")
+endif()
+
 if(KEY_VALIDATION)
     add_definitions(-DKEY_VALIDATION)
 endif()
@@ -184,12 +192,8 @@ elseif(NOT DEFINED CFE_SYSTEM_PSPNAME)
     set(CMAKE_INSTALL_PREFIX ${PROJECT_SOURCE_DIR}/install)
 endif()
 
-# if(TEST_ENC)
-#     # Can't run an additional set of tests without `TEST` enabled
-#     set(TEST ON)
-# endif()
-
 if(TEST)
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
     include(CTest)
     enable_testing()
 endif()
@@ -206,6 +210,15 @@ else()
 endif()
 
 include_directories(include)
+if(SUPPORT AND NOT MULTITHREADED)
+    message(FATAL_ERROR "SUPPORT requires MULTITHREADED=ON because the standalone executable uses worker threads")
+endif()
+if(MULTITHREADED)
+    find_package(Threads REQUIRED)
+    if(NOT CMAKE_USE_PTHREADS_INIT)
+        message(FATAL_ERROR "MULTITHREADED=ON requires pthread support")
+    endif()
+endif()
 add_subdirectory(src)
 
 if(SUPPORT)

@@ -445,6 +445,11 @@ int32_t crypto_standalone_socket_init(udp_info_t *sock, int32_t port, uint8_t bi
 
 int32_t crypto_reset(void)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
     int32_t status;
 
     status = Crypto_Shutdown();
@@ -462,56 +467,83 @@ int32_t crypto_reset(void)
     return status;
 }
 
-void crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t *out_length)
+int32_t crypto_standalone_tc_frame(uint8_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t out_capacity,
+                                   uint16_t *out_length)
 {
-    /* TC Length */
-    if (DYNAMIC_LENGTHS)
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
     {
-        uint8_t segment_hdr_len = 1;
-        uint8_t fecf_len        = tc_current_managed_parameters_struct.has_fecf ? 2 : 0;
+        return CRYPTO_LIB_ERROR;
+    }
+    if (in_data == NULL || out_data == NULL || out_length == NULL)
+    {
+        return CRYPTO_LIB_ERR_NULL_BUFFER;
+    }
 
-        *out_length = TC_FRAME_HEADER_SIZE + segment_hdr_len + in_length + fecf_len;
-    }
-    else
+    *out_length                     = 0;
+    uint8_t                    vcid = tc_vcid;
+    TCGvcidManagedParameters_t parameters;
+    int32_t                    status = Crypto_Get_TC_Managed_Parameters_For_Gvcid(0, CRYPTO_STANDALONE_FRAMING_SCID,
+                                                                                   vcid & crypto_config_tc.vcid_bitmask,
+                                                                                   tc_gvcid_managed_parameters_array, &parameters);
+    if (status != CRYPTO_LIB_SUCCESS)
     {
-        *out_length = CRYPTO_STANDALONE_FRAMING_TC_DATA_LEN + 6;
+        return status;
     }
+    uint16_t header_length = TC_FRAME_HEADER_SIZE;
+    if (parameters.has_segmentation_hdr == TC_HAS_SEGMENT_HDRS)
+    {
+        header_length += TC_SEGMENT_HDR_SIZE;
+    }
+    uint16_t fecf_length    = parameters.has_fecf == TC_HAS_FECF ? FECF_SIZE : 0;
+    uint16_t payload_length = DYNAMIC_LENGTHS ? in_length : CRYPTO_STANDALONE_FRAMING_TC_DATA_LEN;
+    uint32_t framed_length  = (uint32_t)header_length + payload_length + fecf_length;
+    if (framed_length > out_capacity || framed_length > TC_MAX_FRAME_SIZE ||
+        framed_length > parameters.max_frame_size || in_length > payload_length)
+    {
+        return CRYPTO_LIB_ERR_BUFFER_SIZE;
+    }
+    *out_length = (uint16_t)framed_length;
 
     /* TC Header */
     out_data[0] = 0x20;
     out_data[1] = CRYPTO_STANDALONE_FRAMING_SCID;
-    out_data[2] = ((tc_vcid << 2) & 0xFC) | (((*out_length - 1) >> 8) & 0x03);
+    out_data[2] = ((vcid << 2) & 0xFC) | (((*out_length - 1) >> 8) & 0x03);
     out_data[3] = (*out_length - 1) & 0xFF;
     out_data[4] = tc_seq_num++;
 
-    /* Segement Header */
-    out_data[5] = 0xC0;
-
-    /* SDLS Header */
+    if (parameters.has_segmentation_hdr == TC_HAS_SEGMENT_HDRS)
+    {
+        out_data[TC_FRAME_HEADER_SIZE] = 0xC0;
+    }
 
     /* TC Data */
-    memcpy(&out_data[6], in_data, in_length);
+    memcpy(out_data + header_length, in_data, in_length);
 
-    /* SDLS Trailer */
+    memset(out_data + header_length + in_length, 0, payload_length - in_length + fecf_length);
+    return CRYPTO_LIB_SUCCESS;
 }
 
 void *crypto_standalone_tc_apply(void *socks)
 {
+#if !CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
+    (void)socks;
+    fprintf(stderr, "Standalone unauthenticated TC ingress is disabled.\n");
+    return NULL;
+#else
     int32_t          status        = CRYPTO_LIB_SUCCESS;
     udp_interface_t *tc_socks      = (udp_interface_t *)socks;
     udp_info_t      *tc_read_sock  = &tc_socks->read;
     udp_info_t      *tc_write_sock = &tc_socks->write;
 
     uint8_t  tc_apply_in[TC_MAX_FRAME_SIZE];
-    uint16_t tc_in_len = 0;
-    uint8_t *tc_out_ptr;
-    uint16_t tc_out_len = 0;
+    uint16_t tc_in_len                    = 0;
+    uint8_t *tc_out_ptr                   = NULL;
+    uint16_t tc_out_len                   = 0;
 
 #ifdef CRYPTO_STANDALONE_HANDLE_FRAMING
-    uint8_t tc_framed[TC_MAX_FRAME_SIZE] = {0};
+    uint8_t  tc_framed[TC_MAX_FRAME_SIZE] = {0};
 #endif
-
-    int sockaddr_size = sizeof(struct sockaddr_in);
 
     /* Prepare */
     memset(tc_apply_in, 0x00, sizeof(tc_apply_in));
@@ -519,9 +551,13 @@ void *crypto_standalone_tc_apply(void *socks)
     while (keepRunning == CRYPTO_LIB_SUCCESS)
     {
         // /* Receive */
-        status = recvfrom(tc_read_sock->sockfd, tc_apply_in, sizeof(tc_apply_in), 0,
-                          (struct sockaddr *)&tc_read_sock->ip_address, (socklen_t *)&sockaddr_size);
-        if (status != -1)
+        status = recvfrom(tc_read_sock->sockfd, tc_apply_in, sizeof(tc_apply_in), MSG_TRUNC, NULL, NULL);
+        if (status > (int32_t)sizeof(tc_apply_in))
+        {
+            fprintf(stderr, "crypto_standalone_tc_apply - datagram too large (%d bytes)\n", status);
+            continue;
+        }
+        if (status >= 0)
         {
             tc_in_len = status;
             if (tc_debug == 1)
@@ -536,7 +572,13 @@ void *crypto_standalone_tc_apply(void *socks)
 
 /* Frame */
 #ifdef CRYPTO_STANDALONE_HANDLE_FRAMING
-            crypto_standalone_tc_frame(tc_apply_in, tc_in_len, tc_framed, &tc_out_len);
+            status = crypto_standalone_tc_frame(tc_apply_in, tc_in_len, tc_framed, sizeof(tc_framed), &tc_out_len);
+            if (status != CRYPTO_LIB_SUCCESS)
+            {
+                fprintf(stderr, "crypto_standalone_tc_apply - framing error %d (%u bytes)\n", status, tc_in_len);
+                memset(tc_apply_in, 0x00, sizeof(tc_apply_in));
+                continue;
+            }
             memcpy(tc_apply_in, tc_framed, tc_out_len);
             tc_in_len  = tc_out_len;
             tc_out_len = 0;
@@ -588,11 +630,16 @@ void *crypto_standalone_tc_apply(void *socks)
 
             /* Reset */
             memset(tc_apply_in, 0x00, sizeof(tc_apply_in));
+#ifdef CRYPTO_STANDALONE_HANDLE_FRAMING
             memset(tc_framed, 0x00, sizeof(tc_framed));
+#endif
             tc_in_len  = 0;
             tc_out_len = 0;
-            if (!tc_out_ptr)
+            if (tc_out_ptr != NULL)
+            {
                 free(tc_out_ptr);
+                tc_out_ptr = NULL;
+            }
             if (tc_debug == 1)
             {
 #ifdef CRYPTO_STANDALONE_TC_APPLY_DEBUG
@@ -607,6 +654,7 @@ void *crypto_standalone_tc_apply(void *socks)
     close(tc_read_sock->sockfd);
     close(tc_write_sock->sockfd);
     return tc_read_sock;
+#endif
 }
 
 void crypto_standalone_tm_frame(TM_t *in_data, uint16_t in_length, uint8_t *out_data, uint16_t *out_length,
@@ -670,80 +718,73 @@ void crypto_standalone_tm_debug_process(uint8_t *tm_process_in)
     }
 }
 
-void crypto_standalone_spp_telem_or_idle(int32_t *status, TM_t *tm_ptr, uint16_t *spp_len, udp_interface_t *tm_socks,
-                                         int *tm_process_len)
+static void crypto_standalone_forward_tm_pdu(const uint8_t *pdu, size_t remaining, udp_info_t *write_sock)
 {
-    udp_info_t *tm_write_sock = &tm_socks->write;
-
-    if (((tm_ptr->tm_pdu[0]) == 0x08) || ((tm_ptr->tm_pdu[0]) == 0x09) ||
-        (((tm_ptr->tm_pdu[0]) == 0x07) && ((tm_ptr->tm_pdu[1]) == 0xff)) ||
-        ((tm_ptr->tm_pdu[0]) == 0x0F && (tm_ptr->tm_pdu[1]) == 0xFD))
+    while (remaining >= 2)
     {
-        *spp_len = ((((tm_ptr->tm_pdu[4])) << 8) | (tm_ptr->tm_pdu[5])) + 7;
+        int telemetry   = pdu[0] == 0x08 || pdu[0] == 0x09 || (pdu[0] == 0x0F && pdu[1] == 0xFD);
+        int idle_packet = pdu[0] == 0x07 && pdu[1] == 0xFF;
+        int idle_frame  = (pdu[0] == 0xFF && (pdu[1] == 0x48 || pdu[1] == 0xFF)) ||
+                         ((pdu[0] == 0x00 || pdu[0] == 0x02) && pdu[1] == 0x00);
+        size_t packet_length;
+        int    forward = 1;
+
+        if (telemetry || idle_packet)
+        {
+            // Six primary header bytes and at least one byte of packet data.
+            if (remaining < 7)
+            {
+                break;
+            }
+            packet_length = (((size_t)pdu[4] << 8) | pdu[5]) + 7;
+            if (packet_length > remaining)
+            {
+                fprintf(stderr, "crypto_standalone_tm_process - invalid SPP length %zu (remaining %zu)\n",
+                        packet_length, remaining);
+                return;
+            }
+#ifdef CRYPTO_STANDALONE_DISCARD_IDLE_PACKETS
+            forward = !idle_packet;
+#endif
+        }
+        else if (idle_frame)
+        {
+            packet_length = remaining;
+#ifdef CRYPTO_STANDALONE_DISCARD_IDLE_FRAMES
+            forward = 0;
+#endif
+        }
+        else
+        {
+            fprintf(stderr, "crypto_standalone_tm_process - unexpected packet ID %02x%02x\n", pdu[0], pdu[1]);
+            return;
+        }
+
         if (tm_debug)
         {
-            printf("crypto_standalone_tm_process - SPP[%d]: 0x", *spp_len);
-            for (int i = 0; i < *spp_len; i++)
+            printf("crypto_standalone_tm_process - SPP[%zu]: 0x", packet_length);
+            for (size_t i = 0; i < packet_length; i++)
             {
-                printf("%02x", tm_ptr->tm_pdu[i]);
+                printf("%02x", pdu[i]);
             }
             printf("\n");
         }
-        // Send all SPP telemetry packets
-        // 0x09 for HK/Device TLM Packets (Generic Components)
-        // 0x0FFD = CFDP
-        if ((tm_ptr->tm_pdu[0]) == 0x08 || (tm_ptr->tm_pdu[0]) == 0x09 ||
-            ((tm_ptr->tm_pdu[0]) == 0x0f && (tm_ptr->tm_pdu[1]) == 0xfd))
+        if (forward)
         {
-            *status = sendto(tm_write_sock->sockfd, tm_ptr->tm_pdu, *spp_len, 0,
-                             (struct sockaddr *)&tm_write_sock->saddr, sizeof(tm_write_sock->saddr));
-        }
-        // Only send idle packets if configured to do so
-        else
-        {
-#ifdef CRYPTO_STANDALONE_DISCARD_IDLE_PACKETS
-            // Don't forward idle packets
-            *status = *spp_len;
-#else
-            *status = sendto(tm_write_sock->sockfd, tm_ptr->tm_pdu, *spp_len, 0,
-                             (struct sockaddr *)&tm_write_sock->saddr, sizeof(tm_write_sock->saddr));
-#endif
+            ssize_t sent = sendto(write_sock->sockfd, pdu, packet_length, 0, (struct sockaddr *)&write_sock->saddr,
+                                  sizeof(write_sock->saddr));
+            if (sent != (ssize_t)packet_length)
+            {
+                fprintf(stderr, "crypto_standalone_tm_process - Reply error %zd\n", sent);
+            }
         }
 
-        // Check status
-        if ((*status == -1) || (*status != *spp_len))
-        {
-            printf("crypto_standalone_tm_process - Reply error %d \n", *status);
-        }
-
-        *tm_process_len -= *spp_len;
+        pdu += packet_length;
+        remaining -= packet_length;
     }
-    else if (((tm_ptr->tm_pdu[0]) == 0xFF && (tm_ptr->tm_pdu[1]) == 0x48) ||
-             ((tm_ptr->tm_pdu[0]) == 0x00 && (tm_ptr->tm_pdu[1]) == 0x00) ||
-             ((tm_ptr->tm_pdu[0]) == 0x02 && (tm_ptr->tm_pdu[1]) == 0x00) ||
-             ((tm_ptr->tm_pdu[0]) == 0xFF && (tm_ptr->tm_pdu[1]) == 0xFF))
+    if (remaining != 0)
     {
-        // TODO: Why 0x0200?
-        // Idle Frame
-        // Idle Frame is entire length of remaining data
-#ifdef CRYPTO_STANDALONE_DISCARD_IDLE_FRAMES
-        // Don't forward idle frame
-        *status = *spp_len;
-#else
-        *status = sendto(tm_write_sock->sockfd, tm_ptr->tm_pdu, *spp_len, 0, (struct sockaddr *)&tm_write_sock->saddr,
-                         sizeof(tm_write_sock->saddr));
-        if ((*status == -1) || (*status != *spp_len))
-        {
-            printf("crypto_standalone_tm_process - Reply error %d \n", *status);
-        }
-#endif
-        *tm_process_len = 0;
-    }
-    else
-    {
-        printf("crypto_standalone_tm_process - SPP loop error, expected idle packet or frame! tm_ptr = 0x%02x%02x \n",
-               tm_ptr->tm_pdu[0], tm_ptr->tm_pdu[1]);
-        *tm_process_len = 0;
+        fprintf(stderr, "crypto_standalone_tm_process - incomplete SPP header (%zu bytes)\n", remaining);
     }
 }
 
@@ -754,10 +795,15 @@ void *crypto_standalone_tm_process(void *socks)
     udp_info_t      *tm_read_sock  = &tm_socks->read;
     udp_info_t      *tm_write_sock = &tm_socks->write;
 
-    uint8_t  tm_process_in[TM_CADU_SIZE]; // Accounts for ASM automatically based on #def
-    int      tm_process_len = 0;
-    uint16_t spp_len        = 0;
-    TM_t    *tm_ptr         = malloc(sizeof(TM_t));
+    uint8_t tm_process_in[TM_CADU_SIZE]; // Accounts for ASM automatically based on #def
+    int     tm_process_len = 0;
+    TM_t   *tm_ptr         = malloc(sizeof(TM_t));
+    if (tm_ptr == NULL)
+    {
+        close(tm_read_sock->sockfd);
+        close(tm_write_sock->sockfd);
+        return tm_read_sock;
+    }
     // AOS_t   *aos_ptr;
     uint16_t tm_out_len = 0;
 
@@ -765,8 +811,6 @@ void *crypto_standalone_tm_process(void *socks)
     // uint8_t  tm_framed[TM_CADU_SIZE];
     // uint16_t tm_framed_len = 0;
 #endif
-
-    int sockaddr_size = sizeof(struct sockaddr_in);
 
     while (keepRunning == CRYPTO_LIB_SUCCESS)
     {
@@ -781,50 +825,33 @@ void *crypto_standalone_tm_process(void *socks)
         }
         else
         {
-            status = recvfrom(tm_read_sock->sockfd, tm_process_in, sizeof(tm_process_in), 0,
-                              (struct sockaddr *)&tm_read_sock->ip_address, (socklen_t *)&sockaddr_size);
+            status = recvfrom(tm_read_sock->sockfd, tm_process_in, sizeof(tm_process_in), MSG_TRUNC, NULL, NULL);
         }
-        if (status != -1)
+        if (status > 0 && status <= (int32_t)sizeof(tm_process_in))
         {
             tm_process_len = status;
             /* Receive */
             crypto_standalone_tm_debug_recv(status, tm_process_len, tm_process_in);
             /* Process */
 #ifdef TM_CADU_HAS_ASM
-            // Process Security skipping prepended ASM
+            // Skip the ASM and forward only successfully processed TM frames.
+            if ((size_t)tm_process_len < TM_ASM_LENGTH + TM_FRAME_PRIMARYHEADER_SIZE ||
+                tm_process_in[TM_ASM_LENGTH] == 0x40)
+            {
+                continue;
+            }
             crypto_standalone_tm_debug_process(tm_process_in);
-            // Account for ASM length
-            if (tm_process_in[4] == 0x40)
-            {
-                // status = Crypto_AOS_ProcessSecurity(tm_process_in + 4, (const uint16_t)tm_process_len - 4, tm_ptr,
-                //                                     &tm_out_len);
-                // if (status != 0)
-                // {
-                //     printf("Crypto_AOS_ProcessSecurity Failed with status = %d\n", status);
-                // }
-            }
-            else
-            {
-                status = Crypto_TM_ProcessSecurity(tm_process_in + 4, (const uint16_t)tm_process_len - 4, tm_ptr,
-                                                   &tm_out_len);
-                if (status != 0)
-                {
-                    printf("Crypto_TM_ProcessSecurity Failed with status = %d\n", status);
-                }
-            }
+            status = Crypto_TM_ProcessSecurity(tm_process_in + TM_ASM_LENGTH, tm_process_len - TM_ASM_LENGTH, tm_ptr,
+                                               &tm_out_len);
 #else
-            if (tm_debug == 1)
-            {
-                printf("Processing frame without ASM...\n");
-            }
-            status = Crypto_TM_ProcessSecurity(tm_process_in, (const uint16_t)tm_process_len, &tm_ptr, &tm_out_len);
-            if (status != 0)
-            {
-                printf("Crypto_TM_ProcessSecurity Failed with status = %d\n", status);
-            }
+            status = Crypto_TM_ProcessSecurity(tm_process_in, tm_process_len, tm_ptr, &tm_out_len);
 #endif
             if (status == CRYPTO_LIB_SUCCESS)
             {
+                if (tm_ptr->tm_pdu_len > sizeof(tm_ptr->tm_pdu))
+                {
+                    continue;
+                }
                 if (tm_debug == 1)
                 {
                     if ((tm_ptr->tm_header.fhp >> 8 == 0x07) &&
@@ -870,16 +897,7 @@ void *crypto_standalone_tm_process(void *socks)
                 }
 #endif
 
-                /* Space Packet Protocol Loop */
-                // memcpy(tm_ptr->tm_pdu, &tm_ptr->tm_pdu[spp_len], spp_len);
-                tm_process_len = tm_ptr->tm_pdu_len;
-                while (tm_process_len > 5)
-                {
-                    // SPP Telemetry OR SPP Idle Packet
-                    crypto_standalone_spp_telem_or_idle(&status, tm_ptr, &spp_len, tm_socks, &tm_process_len);
-                    // tm_ptr->tm_pdu[0] = &tm_ptr->tm_pdu[spp_len];
-                    memmove(tm_ptr->tm_pdu, tm_ptr->tm_pdu + spp_len, tm_process_len);
-                }
+                crypto_standalone_forward_tm_pdu(tm_ptr->tm_pdu, tm_ptr->tm_pdu_len, tm_write_sock);
             }
             else
             {
@@ -927,16 +945,22 @@ int main(int argc, char *argv[])
     int   cmd;
     char *token_ptr;
 
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
     udp_interface_t tc_apply;
+#endif
     udp_interface_t tm_process;
 
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
     pthread_t tc_apply_thread;
+#endif
     pthread_t tm_process_thread;
 
-    tc_apply.read.ip_address    = CRYPTOLIB_HOSTNAME;
-    tc_apply.read.port          = TC_APPLY_PORT;
-    tc_apply.write.ip_address   = SC_HOSTNAME;
-    tc_apply.write.port         = TC_APPLY_FWD_PORT;
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
+    tc_apply.read.ip_address  = CRYPTOLIB_HOSTNAME;
+    tc_apply.read.port        = TC_APPLY_PORT;
+    tc_apply.write.ip_address = SC_HOSTNAME;
+    tc_apply.write.port       = TC_APPLY_FWD_PORT;
+#endif
     tm_process.read.ip_address  = CRYPTOLIB_HOSTNAME;
     tm_process.read.port        = TM_PROCESS_PORT;
     tm_process.write.ip_address = GSW_HOSTNAME;
@@ -964,7 +988,10 @@ int main(int argc, char *argv[])
         keepRunning = CRYPTO_LIB_ERROR;
     }
 
-    /* Initialize sockets */
+    /* Initialize sockets.  The unauthenticated TC bridge is deliberately
+     * excluded from normal builds; deployments need an authenticated ingress
+     * adapter instead of exposing a signing/encryption oracle. */
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
     if (keepRunning == CRYPTO_LIB_SUCCESS)
     {
         status = crypto_standalone_socket_init(&tc_apply.read, TC_APPLY_PORT, 0, 0); // udp 6010
@@ -984,6 +1011,7 @@ int main(int argc, char *argv[])
             }
         }
     }
+#endif
 
     if (keepRunning == CRYPTO_LIB_SUCCESS)
     {
@@ -1009,29 +1037,32 @@ int main(int argc, char *argv[])
     if (keepRunning == CRYPTO_LIB_SUCCESS)
     {
         printf("  TC Apply \n");
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
         printf("    Read, UDP - %s : %d \n", tc_apply.read.ip_address, tc_apply.read.port);
         printf("    Write, %s - %s : %d \n", crypto_use_tcp ? "TCP" : "UDP", tc_apply.write.ip_address,
                tc_apply.write.port);
+#else
+        printf("    TC protect-and-forward ingress disabled (no authenticated transport configured)\n");
+#endif
         printf("  TM Process \n");
         printf("    Read, %s - %s : %d \n", crypto_use_tcp ? "TCP" : "UDP", tm_process.read.ip_address,
                tm_process.read.port);
         printf("    Write, UDP - %s : %d \n", tm_process.write.ip_address, tm_process.write.port);
         printf("\n");
 
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
         status = pthread_create(&tc_apply_thread, NULL, *crypto_standalone_tc_apply, &tc_apply);
         if (status < 0)
         {
             perror("Failed to create tc_apply_thread thread");
             keepRunning = CRYPTO_LIB_ERROR;
         }
-        else
+#endif
+        status = pthread_create(&tm_process_thread, NULL, *crypto_standalone_tm_process, &tm_process);
+        if (status < 0)
         {
-            status = pthread_create(&tm_process_thread, NULL, *crypto_standalone_tm_process, &tm_process);
-            if (status < 0)
-            {
-                perror("Failed to create tm_process_thread thread");
-                keepRunning = CRYPTO_LIB_ERROR;
-            }
+            perror("Failed to create tm_process_thread thread");
+            keepRunning = CRYPTO_LIB_ERROR;
         }
     }
 
@@ -1070,12 +1101,19 @@ int main(int argc, char *argv[])
     }
 
     /* Cleanup */
+#if CRYPTO_STANDALONE_ENABLE_UNAUTHENTICATED_TC
     close(tc_apply.read.sockfd);
     close(tc_apply.write.sockfd);
+#endif
     close(tm_process.read.sockfd);
     close(tm_process.write.sockfd);
 
-    Crypto_Shutdown();
+    int lock_status = Crypto_Frame_Lock();
+    if (lock_status == 0)
+    {
+        Crypto_Shutdown();
+        Crypto_Frame_Unlock(&lock_status);
+    }
 
     printf("\n");
     exit(status);

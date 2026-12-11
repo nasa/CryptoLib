@@ -17,6 +17,32 @@
 
 set(PROJECT_TEST_DIR ${CMAKE_BINARY_DIR})
 
+if(KEY_FILE)
+    add_test(NAME UT_KEY_FILE
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_key_file
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
+option(TEST_WOLFSSL_MLKEM "Build wolfSSL ML-KEM-1024 proof-of-concept tests" OFF)
+if(TEST_WOLFSSL_MLKEM)
+    if(NOT CRYPTO_WOLFSSL OR NOT KEY_INTERNAL OR NOT SA_INTERNAL)
+        message(FATAL_ERROR "TEST_WOLFSSL_MLKEM requires CRYPTO_WOLFSSL, KEY_INTERNAL, and SA_INTERNAL")
+    endif()
+    if(NOT EXISTS "${WOLFSSL_INCLUDE_DIR}/wolfssl/wolfcrypt/wc_mlkem.h")
+        message(FATAL_ERROR
+            "TEST_WOLFSSL_MLKEM requires wolfSSL with wolfssl/wolfcrypt/wc_mlkem.h and ML-KEM-1024 support. "
+            "Select a compatible installation with WOLFSSL_ROOT, or set TEST_WOLFSSL_MLKEM=OFF "
+            "to build the regular wolfSSL backend without the proof-of-concept tests.")
+    endif()
+    add_test(NAME UT_WOLF_MLKEM
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_wolf_mlkem
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
+add_test(NAME UT_FRAME_BOUNDS
+         COMMAND ${PROJECT_BINARY_DIR}/bin/ut_frame_bounds
+         WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+
 # add_test(NAME Process_Security
 #          COMMAND ${PROJECT_BINARY_DIR}/bin/process_security tc ${PROJECT_TEST_DIR}/data/tc4.1.dat
 #          WORKING_DIRECTORY ${PROJECT_TEST_DIR})
@@ -78,11 +104,38 @@ if(SA_FILE)
             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
 endif()
 
+if(CRYPTO_WOLFSSL)
+    add_test(NAME UT_WOLF_TAG_BOUNDS
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_wolf_tag_bounds
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
+endif()
+
+if(SA_FILE AND NOT SA_SAVE_DIRECTORY)
+    # The default SA path is relative to the process working directory. Keep
+    # internal suites' fixtures private and give each suite its own save file.
+    get_property(INTERNAL_TESTS DIRECTORY PROPERTY TESTS)
+    foreach(TEST_NAME IN LISTS INTERNAL_TESTS)
+        set(TEST_WORK_DIR "${CMAKE_CURRENT_BINARY_DIR}/work/${TEST_NAME}")
+        if(IS_SYMLINK "${TEST_WORK_DIR}")
+            message(FATAL_ERROR "Internal test working directory is a symlink: ${TEST_WORK_DIR}")
+        endif()
+        file(MAKE_DIRECTORY "${TEST_WORK_DIR}")
+        execute_process(COMMAND chmod 0700 "${TEST_WORK_DIR}" RESULT_VARIABLE CHMOD_RESULT)
+        if(NOT CHMOD_RESULT STREQUAL "0")
+            message(FATAL_ERROR "Could not make internal test working directory private: ${TEST_WORK_DIR}")
+        endif()
+        set_tests_properties(${TEST_NAME} PROPERTIES WORKING_DIRECTORY "${TEST_WORK_DIR}")
+    endforeach()
+endif()
+
 # add_test(NAME UT_MARIADB
 #          COMMAND ${PROJECT_BINARY_DIR}/bin/ut_mariadb
 #          WORKING_DIRECTORY ${PROJECT_TEST_DIR})
 
 if((KMC_MDB_DB OR KMC_MDB_RH))
+    add_test(NAME UT_KMC_RESPONSE_BOUNDS
+             COMMAND ${PROJECT_BINARY_DIR}/bin/ut_kmc_response_bounds
+             WORKING_DIRECTORY ${PROJECT_TEST_DIR})
     add_test(NAME UT_TC_KMC
              COMMAND ${PROJECT_BINARY_DIR}/bin/ut_tc_kmc
              WORKING_DIRECTORY ${PROJECT_TEST_DIR})
@@ -149,12 +202,32 @@ file( GLOB UNIT_FILES unit/*.c)
 foreach(SOURCE_PATH ${UNIT_FILES})
     get_filename_component(EXECUTABLE_NAME ${SOURCE_PATH} NAME_WE)
 
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds" AND NOT CRYPTO_WOLFSSL)
+        continue()
+    endif()
+    if(EXECUTABLE_NAME STREQUAL "ut_key_file" AND NOT KEY_FILE)
+        continue()
+    endif()
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_mlkem" AND NOT TEST_WOLFSSL_MLKEM)
+        continue()
+    endif()
+
     # if((NOT TEST_ENC) AND ${EXECUTABLE_NAME} STREQUAL et_dt_validation)
     #     continue()
     # else()
     add_executable(${EXECUTABLE_NAME} ${SOURCE_PATH}) 
+    if(EXECUTABLE_NAME STREQUAL "ut_key_file" AND CRYPTO_LIBGCRYPT AND SA_INTERNAL AND MC_INTERNAL)
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_KEY_FILE_FRAMES)
+    endif()
+    if(EXECUTABLE_NAME STREQUAL "ut_wolf_tag_bounds")
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_TEST_WOLFSSL)
+    endif()
     target_sources(${EXECUTABLE_NAME} PRIVATE core/shared_util.c)
-    target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto pthread)
+    target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto)
+    if(MULTITHREADED AND EXECUTABLE_NAME STREQUAL "ut_tc_apply")
+        target_compile_definitions(${EXECUTABLE_NAME} PRIVATE CRYPTO_MULTITHREADED)
+        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC Threads::Threads)
+    endif()
     # endif()
 
     # if(TEST_ENC AND ${EXECUTABLE_NAME} STREQUAL et_dt_validation)
@@ -177,7 +250,7 @@ if(${KMC_MDB_RH} OR ${KMC_MDB_DB})
 
         add_executable(${EXECUTABLE_NAME} ${SOURCE_PATH}) 
         target_sources(${EXECUTABLE_NAME} PRIVATE core/shared_util.c)
-        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto pthread)
+        target_link_libraries(${EXECUTABLE_NAME} LINK_PUBLIC crypto)
 
         add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${EXECUTABLE_NAME}> ${PROJECT_BINARY_DIR}/bin/${EXECUTABLE_NAME}

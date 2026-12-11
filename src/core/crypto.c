@@ -22,6 +22,41 @@
 #include "crypto.h"
 #include <string.h>
 
+/* Track ownership so FSR access from a backend callback can reuse the frame lock. */
+#ifdef CRYPTO_MULTITHREADED
+#include <pthread.h>
+/* Frame transactions share SA state, managed parameters, and backend handles. */
+static pthread_mutex_t   frame_mutex = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local int frame_lock_owned;
+#else
+static int frame_lock_owned;
+#endif
+
+int Crypto_Frame_Lock(void)
+{
+    if (frame_lock_owned)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+    int status = 0;
+#ifdef CRYPTO_MULTITHREADED
+    status = pthread_mutex_lock(&frame_mutex);
+#endif
+    frame_lock_owned = status == 0;
+    return status;
+}
+
+void Crypto_Frame_Unlock(int *lock_status)
+{
+    if (*lock_status == 0)
+    {
+        frame_lock_owned = 0;
+#ifdef CRYPTO_MULTITHREADED
+        pthread_mutex_unlock(&frame_mutex);
+#endif
+    }
+}
+
 /**
  * CCSDS Compliance Reference:
  * This file implements security features compliant with:
@@ -67,8 +102,6 @@ uint8_t badSPI  = 0;
 uint8_t badIV   = 0;
 uint8_t badMAC  = 0;
 uint8_t badFECF = 0;
-// FHECF
-uint8_t parity[RS_PARITY];
 //  CRC
 uint32_t crc32Table[CRC32TBL_SIZE];
 uint16_t crc16Table[CRC16TBL_SIZE];
@@ -524,42 +557,124 @@ uint8_t Crypto_gf_mul(uint8_t a, uint8_t b)
 /**
  * @brief Function: Crypto_Calc_FHECF
  * Frame Header Error Control Field
- * @param data: uint8_t*
+ * @param data: The six mandatory octets of the AOS primary header
  * @return uint16: FHECF
  *
  * CCSDS Compliance: CCSDS 732.0-B-4 Section 4.1.2.6 (Frame Header Error Control Field)
  **/
 uint16_t Crypto_Calc_FHECF(uint8_t *data)
 {
-    uint8_t  feedback = 0;
-    uint16_t result   = 0;
-    int      i        = 0;
-    int      j        = 0;
+    // Encode the channel identifiers and signaling field, high nibble first.
+    const uint8_t symbols[RS_DATA] = {
+        data[0] >> 4, data[0] & 0x0F, data[1] >> 4, data[1] & 0x0F, data[5] >> 4, data[5] & 0x0F,
+    };
+    uint8_t parity[RS_PARITY] = {0};
 
-    // RS encoding
-    memset(parity, 0, RS_PARITY);
-    for (i = 0; i < RS_DATA; i++)
+    // The shortened code's leading zero symbols leave the initial parity at zero.
+    for (int i = 0; i < RS_DATA; i++)
     {
-        feedback = (data[i] ^ parity[0]) % (GF_SIZE - 1);
-        for (j = 0; j < RS_PARITY - 1; j++)
+        uint8_t feedback = symbols[i] ^ parity[0];
+        for (int j = 0; j < RS_PARITY - 1; j++)
         {
             parity[j] = parity[j + 1];
         }
         parity[RS_PARITY - 1] = 0;
 
-        for (j = 0; j < RS_PARITY; j++)
+        for (int j = 0; j < RS_PARITY; j++)
         {
             parity[j] ^= Crypto_gf_mul(feedback, crypto_gen_poly[j + 1]);
         }
     }
 #ifdef AOS_DEBUG
-    for (i = 0; i < RS_PARITY; i++)
+    for (int i = 0; i < RS_PARITY; i++)
     {
         printf("Parity[%d] = 0x%02x\n", i, parity[i]);
     }
 #endif
-    result = (parity[0] << 12) | (parity[1] << 8) | (parity[2] << 4) | (parity[3] << 0);
-    return result;
+    return (parity[0] << 12) | (parity[1] << 8) | (parity[2] << 4) | parity[3];
+}
+
+// The divisor is nonzero for distinct symbol locations and nonzero field powers.
+static uint8_t Crypto_FHECF_Gf_Div(uint8_t numerator, uint8_t divisor)
+{
+    if (numerator == 0)
+    {
+        return 0;
+    }
+    return crypto_gf_exp[(crypto_gf_log[numerator] + GF_SIZE - 1 - crypto_gf_log[divisor]) % (GF_SIZE - 1)];
+}
+
+static void Crypto_FHECF_Correct_Symbol(uint8_t *header, int position, uint8_t scaled_error)
+{
+    static const uint8_t octet[] = {0, 0, 1, 1, 5, 5, 6, 6, 7, 7};
+    int                  degree  = RS_DATA + RS_PARITY - 1 - position;
+    uint8_t              error   = Crypto_FHECF_Gf_Div(scaled_error, crypto_gf_exp[(6 * degree) % (GF_SIZE - 1)]);
+    header[octet[position]] ^= error << ((position % 2 == 0) ? 4 : 0);
+}
+
+/**
+ * Correct up to two transmitted Reed–Solomon symbols in an AOS primary header.
+ * The five virtual fill symbols of CCSDS 732.0-B-5 section 4.1.2.6 stay zero.
+ */
+int32_t Crypto_Correct_FHECF(uint8_t *header, uint16_t header_len)
+{
+    if (header == NULL)
+    {
+        return CRYPTO_LIB_ERR_NULL_BUFFER;
+    }
+    if (header_len < AOS_BASE_PRIMARYHEADER_SIZE + FHECF_SIZE)
+    {
+        return CRYPTO_LIB_ERR_INPUT_FRAME_TOO_SHORT_FOR_AOS_STANDARD;
+    }
+
+    uint16_t received  = ((uint16_t)header[6] << 8) | header[7];
+    uint16_t remainder = received ^ Crypto_Calc_FHECF(header);
+    if (remainder == 0)
+    {
+        return CRYPTO_LIB_SUCCESS;
+    }
+
+    // The parity difference is the polynomial remainder. Evaluate it at the four roots.
+    uint8_t syndrome[RS_PARITY] = {0};
+    for (int i = 0; i < RS_PARITY; i++)
+    {
+        uint8_t root = crypto_gf_exp[6 + i];
+        for (int shift = 12; shift >= 0; shift -= 4)
+        {
+            syndrome[i] = Crypto_gf_mul(syndrome[i], root) ^ ((remainder >> shift) & 0x0F);
+        }
+    }
+
+    for (int i = 0; i < RS_DATA + RS_PARITY; i++)
+    {
+        uint8_t x         = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - i];
+        uint8_t x_squared = Crypto_gf_mul(x, x);
+        if (syndrome[0] != 0 && Crypto_gf_mul(syndrome[0], x) == syndrome[1] &&
+            Crypto_gf_mul(syndrome[1], x) == syndrome[2] && Crypto_gf_mul(syndrome[2], x) == syndrome[3])
+        {
+            Crypto_FHECF_Correct_Symbol(header, i, syndrome[0]);
+            return CRYPTO_LIB_SUCCESS;
+        }
+
+        for (int j = i + 1; j < RS_DATA + RS_PARITY; j++)
+        {
+            uint8_t y         = crypto_gf_exp[RS_DATA + RS_PARITY - 1 - j];
+            uint8_t y_squared = Crypto_gf_mul(y, y);
+            // For the trial locations, S6 = a + b and S7 = a*x + b*y.
+            uint8_t a   = Crypto_FHECF_Gf_Div(syndrome[1] ^ Crypto_gf_mul(syndrome[0], y), x ^ y);
+            uint8_t b   = syndrome[0] ^ a;
+            uint8_t ax2 = Crypto_gf_mul(a, x_squared);
+            uint8_t by2 = Crypto_gf_mul(b, y_squared);
+            if (a != 0 && b != 0 && (ax2 ^ by2) == syndrome[2] &&
+                (Crypto_gf_mul(ax2, x) ^ Crypto_gf_mul(by2, y)) == syndrome[3])
+            {
+                Crypto_FHECF_Correct_Symbol(header, i, a);
+                Crypto_FHECF_Correct_Symbol(header, j, b);
+                return CRYPTO_LIB_SUCCESS;
+            }
+        }
+    }
+    return CRYPTO_LIB_ERR_INVALID_FHECF;
 }
 
 /*
@@ -1040,6 +1155,7 @@ int32_t Crypto_Process_Extended_Procedure_Pdu(TC_t *tc_sdls_processed_frame, uin
     if (tc_sdls_processed_frame == NULL)
     {
         status = CRYPTO_LIB_ERR_NULL_BUFFER;
+        return status;
     }
     // Validate correct SA for EPs
     uint8_t valid_ep_sa = CRYPTO_FALSE;
@@ -1372,8 +1488,9 @@ int32_t Crypto_Check_Anti_Replay_GCM(SecurityAssociation_t *sa_ptr, uint8_t *iv,
             {
                 // Whole IV gets checked in MAC validation previously, this only verifies transmitted portion is what we
                 // expect.
-                status = Crypto_window(iv, sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len,
-                                       sa_ptr->arsnw);
+                status =
+                    Crypto_window(iv + (sa_ptr->iv_len - sa_ptr->shivf_len),
+                                  sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len, sa_ptr->arsnw);
             }
 #ifdef DEBUG
             printf("Received IV is\n\t");
@@ -1595,38 +1712,37 @@ int32_t Crypto_Get_Security_Trailer_Length(SecurityAssociation_t *sa_ptr)
 }
 
 /**
- * @brief: Function: Crypto_Set_FSR
+ * @brief: Function: Crypto_Set_FSR_From_OCF
  * Sets the Frame Security Report
- * @param p_ingest: uint8_t*
- * @param byte_idx: uint16_t
- * @param pdu_len: uint16_t
- * @param sa_ptr: SecurityAssociation_t*
+ * @param ocf: Report bytes from a trusted source
+ * @param ocf_len: Length of the OCF
  *
  * CCSDS Compliance: CCSDS 355.0-B-2 Section 3.5.2 (Alarms Reporting)
  **/
-void Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, SecurityAssociation_t *sa_ptr)
+void Crypto_Set_FSR_From_OCF(const uint8_t *ocf, size_t ocf_len)
 {
-    if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF ||
-        aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
+    if (ocf == NULL || ocf_len != OCF_SIZE)
     {
-        Telemetry_Frame_Ocf_Fsr_t temp_report;
-        byte_idx += (pdu_len + sa_ptr->stmacf_len);
-        temp_report.cwt   = (p_ingest[byte_idx] >> 7) & 0x01;
-        temp_report.fvn   = (p_ingest[byte_idx] >> 4) & 0x07;
-        temp_report.af    = (p_ingest[byte_idx] >> 3) & 0x01;
-        temp_report.bsnf  = (p_ingest[byte_idx] >> 2) & 0x01;
-        temp_report.bmacf = (p_ingest[byte_idx] >> 1) & 0x01;
-        temp_report.bsaf  = (p_ingest[byte_idx] & 0x01);
-        byte_idx += 1;
-        temp_report.lspi = (p_ingest[byte_idx] << 8) | (p_ingest[byte_idx + 1]);
-        byte_idx += 2;
-        temp_report.snval = (p_ingest[byte_idx]);
-        byte_idx++;
-        report = temp_report;
-#ifdef DEBUG
-        Crypto_fsrPrint(&report);
-#endif
+        return;
     }
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (!frame_lock_owned)
+    {
+        return;
+    }
+    Telemetry_Frame_Ocf_Fsr_t temp_report = {0};
+    temp_report.cwt                       = (ocf[0] >> 7) & 0x01;
+    temp_report.fvn                       = (ocf[0] >> 4) & 0x07;
+    temp_report.af                        = (ocf[0] >> 3) & 0x01;
+    temp_report.bsnf                      = (ocf[0] >> 2) & 0x01;
+    temp_report.bmacf                     = (ocf[0] >> 1) & 0x01;
+    temp_report.bsaf                      = ocf[0] & 0x01;
+    temp_report.lspi                      = ((uint16_t)ocf[1] << 8) | ocf[2];
+    temp_report.snval                     = ocf[3];
+    report                                = temp_report;
+#ifdef DEBUG
+    Crypto_fsrPrint(&report);
+#endif
 }
 
 /**
@@ -1638,15 +1754,20 @@ void Crypto_Set_FSR(uint8_t *p_ingest, uint16_t byte_idx, uint16_t pdu_len, Secu
  **/
 uint32_t Crypto_Get_FSR(void)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (!frame_lock_owned)
+    {
+        return 0;
+    }
     uint32_t fsr;
-    fsr = (report.cwt << 31) |   // bit(s) 1
-          (report.fvn << 28) |   // bit(s) 2-4
-          (report.af << 27) |    // bit(s) 5
-          (report.bsnf << 26) |  // bit(s) 6
-          (report.bmacf << 25) | // bit(s) 7
-          (report.bsaf << 24) |  // bit(s) 8
-          (report.lspi << 8) |   // bit(s) 9-24
-          (report.snval << 0);   // bit(s) 25-32
+    fsr = ((uint32_t)report.cwt << 31) | // bit(s) 1
+          (report.fvn << 28) |           // bit(s) 2-4
+          (report.af << 27) |            // bit(s) 5
+          (report.bsnf << 26) |          // bit(s) 6
+          (report.bmacf << 25) |         // bit(s) 7
+          (report.bsaf << 24) |          // bit(s) 8
+          (report.lspi << 8) |           // bit(s) 9-24
+          (report.snval << 0);           // bit(s) 25-32
     return fsr;
 }
 
@@ -1680,39 +1801,25 @@ int32_t Crypto_is_safe_path(const char *s)
     return CRYPTO_LIB_SUCCESS;
 }
 
-int32_t Crypto_check_buffer_size(uint8_t *buf, uint16_t required)
+int32_t Crypto_check_buffer_capacity(uint16_t available, uint16_t required)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
-#if defined(__linux__)
-#include <malloc.h>
-    if (malloc_usable_size(buf) < required)
+    if (available < required)
     {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
+        int32_t status = CRYPTO_LIB_ERR_BUFFER_SIZE;
 #ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", malloc_usable_size(buf), required);
+        printf("Buffer capacity is %u bytes, but operation requires %u bytes\n", available, required);
 #endif
         mc_if->mc_log(status);
+        return status;
     }
-#elif defined(__APPLE__)
-#include <malloc/malloc.h>
-    if (malloc_size(buf) < required)
+    return CRYPTO_LIB_SUCCESS;
+}
+
+void Crypto_SA_MariaDB_Cleanup(SecurityAssociation_t **sa_ptr)
+{
+    if (sa_ptr != NULL && *sa_ptr != NULL && crypto_config_global.sa_type == SA_TYPE_MARIADB)
     {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
-#ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", malloc_size(buf), required);
-#endif
-        mc_if->mc_log(status);
+        free(*sa_ptr);
+        *sa_ptr = NULL;
     }
-#elif defined(_WIN32)
-#include <malloc.h>
-    if (_msize(buf) < required)
-    {
-        status = CRYPTO_LIB_ERR_BUFFER_SIZE;
-#ifdef DEBUG
-        printf("Buffer of size %ld bytes, but requires %d bytes\n", _msize(buf), required);
-#endif
-        mc_if->mc_log(status);
-    }
-#endif
-    return status;
 }

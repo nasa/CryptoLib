@@ -126,6 +126,10 @@ static int32_t cryptography_authenticate(
     Hmac    hmac;
     uint8_t calc_mac[64];
 
+    if (mac == NULL || mac_size == 0 || mac_size > sizeof(calc_mac) ||
+        (acs == CRYPTO_MAC_CMAC_AES256 && mac_size > 16) || (acs == CRYPTO_MAC_HMAC_SHA256 && mac_size > 32))
+        return CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR;
+
     // Unused in this implementation
     cam_cookies  = cam_cookies;
     ecs          = ecs;
@@ -217,12 +221,15 @@ static int32_t cryptography_validate_authentication(uint8_t *data_out, size_t le
 
     // Unused in this implementation
     size_t len_in = len_data_in;
-    len_in        = len_in;
-    cam_cookies   = cam_cookies;
-    ecs           = ecs;
-    iv            = iv;
-    iv_len        = iv_len;
-    sa_ptr        = sa_ptr;
+    if (mac == NULL || mac_size == 0 || mac_size > sizeof(calc_mac) ||
+        (acs == CRYPTO_MAC_CMAC_AES256 && mac_size > 16) || (acs == CRYPTO_MAC_HMAC_SHA256 && mac_size > 32))
+        return CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR;
+    len_in      = len_in;
+    cam_cookies = cam_cookies;
+    ecs         = ecs;
+    iv          = iv;
+    iv_len      = iv_len;
+    sa_ptr      = sa_ptr;
 
 #ifdef DEBUG
     printf("cryptography_validate_authentication \n");
@@ -583,8 +590,13 @@ static int32_t cryptography_aead_decrypt(uint8_t *data_out, size_t len_data_out,
     len_data_out      = len_data_out;
     decrypt_bool      = decrypt_bool;
     authenticate_bool = authenticate_bool;
-    aad_bool          = aad_bool;
-    sa_ptr            = sa_ptr;
+    if (authenticate_bool && (mac == NULL || mac_size == 0 || mac_size > 16))
+        return CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR;
+    if (aad_bool == CRYPTO_FALSE)
+    {
+        aad     = NULL;
+        aad_len = 0;
+    }
 
 #ifdef DEBUG
     printf("cryptography_aead_decrypt \n");
