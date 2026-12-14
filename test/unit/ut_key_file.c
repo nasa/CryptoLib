@@ -1,5 +1,7 @@
 #include "crypto.h"
 #include "utest.h"
+#include <fcntl.h>
+#include <unistd.h>
 
 #define KEY_PATH    "ut_key_file_key.pem"
 #define SECOND_PATH "ut_key_file_second.pem"
@@ -9,9 +11,15 @@ static const char valid_key[] = BEGIN_KEY "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaG
 
 static int write_file(const char *path, const char *data, size_t size)
 {
-    FILE *file = fopen(path, "wb");
-    if (file == NULL)
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0)
         return -1;
+    FILE *file = fdopen(fd, "wb");
+    if (file == NULL)
+    {
+        close(fd);
+        return -1;
+    }
     size_t written = fwrite(data, 1, size, file);
     int    closed  = fclose(file);
     return written == size && closed == 0 ? 0 : -1;

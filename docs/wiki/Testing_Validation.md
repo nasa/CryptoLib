@@ -29,6 +29,8 @@ Executables are copied to `build/bin`. Run one directly for its detailed asserti
 
 The bundled `utest.h` runner also accepts `--list-tests` to list the cases in an executable.
 
+With `SA_FILE=ON` and the default SA save path, registered internal suites use a private working directory under `build/test/work/` for their fixtures and log. Direct launches use the same directory as CTest. Relative `--output` paths still resolve from the directory where the test was launched.
+
 ## Test organization
 
 | Location | Purpose |
