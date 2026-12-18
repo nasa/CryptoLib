@@ -36,10 +36,6 @@ static int32_t crypto_tc_validate_sa(SecurityAssociation_t *sa);
 // Forward declarations for new functions
 static int32_t Crypto_TC_Validate_Auth_Mask(const uint8_t *abm_buffer, uint16_t abm_len, uint16_t frame_len);
 
-// Error code definitions for new TC validations
-#define CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT   -200
-#define CRYPTO_LIB_ERR_TC_AUTH_MASK_INVALID -201
-
 /**
  * @brief Function: Crypto_TC_Get_SA_Service_Type
  * Determines the SA service type
@@ -114,6 +110,13 @@ int32_t Crypto_TC_Get_Ciper_Mode_TCA(uint8_t sa_service_type, uint32_t *encrypti
             *encryption_cipher = CRYPTO_CIPHER_NONE;
         }
         *ecs_is_aead_algorithm = Crypto_Is_AEAD_Algorithm(*encryption_cipher);
+    }
+
+    if (*ecs_is_aead_algorithm == CRYPTO_FALSE && sa_service_type == SA_AUTHENTICATED_ENCRYPTION)
+    {
+        status = CRYPTO_LIB_ERR_UNSUPPORTED_MODE;
+        mc_if->mc_log(status);
+        return status;
     }
 
     if (*encryption_cipher == CRYPTO_CIPHER_NONE && sa_ptr->est == 1)
@@ -550,7 +553,7 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
                     pkcs_padding, cam_cookies);
             }
 
-            if (sa_service_type == SA_AUTHENTICATION)
+            else if (sa_service_type == SA_AUTHENTICATION)
             {
 
                 if (crypto_config_global.key_type != KEY_TYPE_KMC)
@@ -581,6 +584,11 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
                     sa_ptr->acs,        // authentication cipher
                     cam_cookies);
             }
+            else
+            {
+                status = CRYPTO_LIB_ERR_UNSUPPORTED_MODE;
+                mc_if->mc_log(status);
+            }
         }
         *index_p = index;
         if (status != CRYPTO_LIB_SUCCESS)
@@ -609,7 +617,7 @@ void Crypto_TC_Increment_IV_ARSN(uint8_t sa_service_type, SecurityAssociation_t 
 #ifdef INCREMENT
         if (crypto_config_tc.crypto_increment_nontransmitted_iv == SA_INCREMENT_NONTRANSMITTED_IV_TRUE)
         {
-            if (sa_ptr->shivf_len > 0 && sa_ptr->iv_len != 0  && sa_ptr->null_iv == IV_NULL_FALSE)
+            if (sa_ptr->shivf_len > 0 && sa_ptr->iv_len != 0 && sa_ptr->null_iv == IV_NULL_FALSE)
             {
                 Crypto_increment(sa_ptr->iv, sa_ptr->iv_len);
             }
@@ -617,19 +625,19 @@ void Crypto_TC_Increment_IV_ARSN(uint8_t sa_service_type, SecurityAssociation_t 
         else // SA_INCREMENT_NONTRANSMITTED_IV_FALSE
         {
             // Only increment the transmitted portion
-            if (sa_ptr->shivf_len > 0 && sa_ptr->iv_len != 0  && sa_ptr->null_iv == IV_NULL_FALSE)
+            if (sa_ptr->shivf_len > 0 && sa_ptr->iv_len != 0 && sa_ptr->null_iv == IV_NULL_FALSE)
             {
                 Crypto_increment(sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len);
             }
         }
-        if (sa_ptr->shsnf_len > 0  && sa_ptr->null_arsn == ARSN_NULL_FALSE)
+        if (sa_ptr->shsnf_len > 0 && sa_ptr->null_arsn == ARSN_NULL_FALSE)
         {
             Crypto_increment(sa_ptr->arsn, sa_ptr->arsn_len);
         }
 
 #ifdef SA_DEBUG
         int i = 0;
-        if (sa_ptr->iv_len > 0  && sa_ptr->null_iv == IV_NULL_FALSE)
+        if (sa_ptr->iv_len > 0 && sa_ptr->null_iv == IV_NULL_FALSE)
         {
             printf(KYEL "Next IV value is:\n\t");
             for (i = 0; i < sa_ptr->iv_len; i++)
@@ -980,7 +988,7 @@ int32_t Crypto_TC_Set_IV(SecurityAssociation_t *sa_ptr, uint8_t *p_new_enc_frame
 {
     uint32_t status = CRYPTO_LIB_SUCCESS;
 #ifdef SA_DEBUG
-    if (sa_ptr->shivf_len > 0  && sa_ptr->null_iv == IV_NULL_FALSE)
+    if (sa_ptr->shivf_len > 0 && sa_ptr->null_iv == IV_NULL_FALSE)
     {
         int i = 0;
         printf(KYEL "Using IV value:\n\t");
@@ -1526,7 +1534,7 @@ int32_t Crypto_TC_Do_Decrypt(uint8_t sa_service_type, uint8_t ecs_is_aead_algori
                              uint8_t *ingest, uint16_t tc_enc_payload_start_index, uint16_t aad_len, char *cam_cookies,
                              crypto_key_t *akp, uint8_t segment_hdr_len)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
+    int32_t status  = CRYPTO_LIB_SUCCESS;
     segment_hdr_len = segment_hdr_len;
 
     if (sa_service_type != SA_PLAINTEXT && ecs_is_aead_algorithm == CRYPTO_TRUE)
@@ -1537,7 +1545,6 @@ int32_t Crypto_TC_Do_Decrypt(uint8_t sa_service_type, uint8_t ecs_is_aead_algori
             status = Crypto_TC_Check_ECS_Keylen(ekp, sa_ptr);
             if (status != CRYPTO_LIB_SUCCESS)
             {
-                Crypto_TC_Safe_Free_Ptr(aad);
                 return status;
             }
         }
@@ -1575,7 +1582,6 @@ int32_t Crypto_TC_Do_Decrypt(uint8_t sa_service_type, uint8_t ecs_is_aead_algori
                 status = Crypto_TC_Check_ACS_Keylen(akp, sa_ptr);
                 if (status != CRYPTO_LIB_SUCCESS)
                 {
-                    Crypto_TC_Safe_Free_Ptr(aad);
                     return status;
                 }
             }
@@ -1607,7 +1613,6 @@ int32_t Crypto_TC_Do_Decrypt(uint8_t sa_service_type, uint8_t ecs_is_aead_algori
                 // Check that key length to be used emets the algorithm requirement
                 if ((int32_t)ekp->key_len != Crypto_Get_ECS_Algo_Keylen(sa_ptr->ecs))
                 {
-                    Crypto_TC_Safe_Free_Ptr(aad);
                     status = CRYPTO_LIB_ERR_KEY_LENGTH_ERROR;
                     mc_if->mc_log(status);
                     return status;
@@ -1765,8 +1770,9 @@ int32_t Crypto_TC_Get_Keys(crypto_key_t **ekp, crypto_key_t **akp, SecurityAssoc
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
+                return status;
             }
-            if ((*ekp)->key_state != KEY_ACTIVE && (status == CRYPTO_LIB_SUCCESS))
+            if ((*ekp)->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
@@ -1777,12 +1783,13 @@ int32_t Crypto_TC_Get_Keys(crypto_key_t **ekp, crypto_key_t **akp, SecurityAssoc
     {
         if (crypto_config_global.key_type != KEY_TYPE_KMC)
         {
-            if ((*akp == NULL) && (status == CRYPTO_LIB_SUCCESS))
+            if (*akp == NULL)
             {
                 status = CRYPTO_LIB_ERR_KEY_ID_ERROR;
                 mc_if->mc_log(status);
+                return status;
             }
-            if ((*akp)->key_state != KEY_ACTIVE && (status == CRYPTO_LIB_SUCCESS))
+            if ((*akp)->key_state != KEY_ACTIVE)
             {
                 status = CRYPTO_LIB_ERR_KEY_STATE_INVALID;
                 mc_if->mc_log(status);
@@ -2018,7 +2025,16 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     } // Unable to get necessary Managed Parameters for TC TF -- return with error.
 
     // Segment Header
-    Crypto_TC_Set_Segment_Header(tc_sdls_processed_frame, ingest, &byte_idx);
+    if (*len_ingest >= 6)
+    {
+        Crypto_TC_Set_Segment_Header(tc_sdls_processed_frame, ingest, &byte_idx);
+    }
+    else
+    {
+        status = CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT;
+        mc_if->mc_log(status);
+        return status;
+    }
 
     if (*len_ingest >= byte_idx + SPI_LEN)
     {
@@ -2057,6 +2073,13 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     // Determine Algorithm cipher & mode. // TODO - Parse authentication_cipher, and handle AEAD cases properly
     Crypto_TC_Get_Ciper_Mode_TCP(sa_service_type, &encryption_cipher, &ecs_is_aead_algorithm, sa_ptr);
 
+    if (ecs_is_aead_algorithm == CRYPTO_FALSE && sa_service_type == SA_AUTHENTICATED_ENCRYPTION)
+    {
+        status = CRYPTO_LIB_ERR_UNSUPPORTED_MODE;
+        mc_if->mc_log(status);
+        return status;
+    }
+
 #ifdef TC_DEBUG
     switch (sa_service_type)
     {
@@ -2080,6 +2103,14 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     uint8_t segment_hdr_len = TC_SEGMENT_HDR_SIZE;
 
     Crypto_TC_Calc_Lengths(&fecf_len, &segment_hdr_len);
+
+    if (*len_ingest < TC_FRAME_HEADER_SIZE + segment_hdr_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len +
+                          sa_ptr->shplf_len + sa_ptr->stmacf_len + fecf_len)
+    {
+        status = CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT;
+        mc_if->mc_log(status);
+        return status;
+    }
 
     // Parse & Check FECF
     status = Crypto_TC_Parse_Check_FECF(ingest, len_ingest, tc_sdls_processed_frame);
@@ -2197,24 +2228,24 @@ int32_t Crypto_TC_ProcessSecurity_Cam(uint8_t *ingest, int *len_ingest, TC_t *tc
     // Handle Padding Removal
     if (sa_ptr->shplf_len > 0)
     {
-        int padding_location =
-            TC_FRAME_HEADER_SIZE + segment_hdr_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len;
+        int padding_location = TC_FRAME_HEADER_SIZE + segment_hdr_len + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len;
         // Get Padding Amount from ingest frame
         uint32_t padding_amount = 0;
-        memcpy(&padding_amount, &ingest[padding_location], sa_ptr->shplf_len);
-#ifdef DEBUG
-        printf("Removing %dB of Padding\n", padding_amount);
-#endif
-        // Remove Padding from final decrypted portion
-        if ((tc_sdls_processed_frame->tc_pdu_len - padding_amount) >
-            tc_current_managed_parameters_struct.max_frame_size)
+        for (int i = 0; i < sa_ptr->shplf_len; i++)
+        {
+            padding_amount = (padding_amount << 8) | ingest[padding_location + i];
+        }
+        if (padding_amount > tc_sdls_processed_frame->tc_pdu_len || padding_amount > 0x10 || sa_ptr->shplf_len > 3)
         {
             Crypto_TC_Safe_Free_Ptr(aad);
-            status = CRYPTO_LIB_ERR_TC_FRAME_LENGTH_UNDERFLOW;
+            status = CRYPTO_LIB_ERR_PARSED_PADDING;
             mc_if->mc_log(status);
             return status;
         }
         tc_sdls_processed_frame->tc_pdu_len -= padding_amount;
+#ifdef DEBUG
+        printf("Removing %dB of Padding\n", padding_amount);
+#endif
     }
 
     Crypto_TC_Safe_Free_Ptr(aad);
@@ -2360,7 +2391,8 @@ static int32_t crypto_tc_validate_sa(SecurityAssociation_t *sa)
     {
         return CRYPTO_LIB_ERR_ARSN_LEN_SHORTER_THAN_SEC_HEADER_LENGTH;
     }
-    if ((sa->null_iv == IV_NULL_TRUE || sa->null_arsn == ARSN_NULL_TRUE) && crypto_config_global.cryptography_type != CRYPTOGRAPHY_TYPE_KMCCRYPTO)
+    if ((sa->null_iv == IV_NULL_TRUE || sa->null_arsn == ARSN_NULL_TRUE) &&
+        crypto_config_global.cryptography_type != CRYPTOGRAPHY_TYPE_KMCCRYPTO)
     {
         // currently only null IV/ARSN with KMCCRYPTO
         return CRYPTO_LIB_ERR_NULL_IV;
