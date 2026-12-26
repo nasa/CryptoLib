@@ -2383,7 +2383,7 @@ int32_t Crypto_Get_tmLength(int len)
  * @brief Function: Crypto_TM_updateOCF
  * Update the TM OCF
  *
- * CCSDS Compliance: CCSDS 355.1-B-1 Section 2.4 (Frame Security Report)
+ * CCSDS Compliance: CCSDS 355.1-B-1 Section 4.2.2 (Frame Security Report)
  **/
 void Crypto_TM_updateOCF(Telemetry_Frame_Ocf_Fsr_t *report, TM_t *tm_frame)
 {
