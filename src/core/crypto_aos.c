@@ -861,7 +861,7 @@ int32_t Crypto_AOS_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
     }
 #endif
 
-    // Handle OCF (Operational Control Field) per CCSDS 732.0-B-4 Section 4.1.4
+    // Handle OCF (Operational Control Field) per CCSDS 732.0-B-4 Section 4.1.5
     if (aos_current_managed_parameters_struct.has_ocf == AOS_HAS_OCF)
     {
         // Section 4.1.4.2 - OCF is always 4 octets
@@ -1514,7 +1514,7 @@ int32_t Crypto_AOS_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, AOS_t
     // NOTE: This size itself is not the length for authentication
 
     /*
-    ** CCSDS 732.0-B-4 Section The AOS Transfer Frame Data Field
+    ** CCSDS 732.0-B-4 Section 4.1.4 - Transfer Frame Data Field
     ** The Data Field contains user data and occupies the central part of the Transfer Frame.
     ** The optional Operations Control Field and the Frame Error Control Field, if present,
     ** are not part of the Data Field.

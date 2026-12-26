@@ -1111,7 +1111,7 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 
     // Check if secondary header is present within frame
     // Note: Secondary headers are static only for a mission phase, not guaranteed static
-    // over the life of a mission Per CCSDS 132.0-B.3 Section 4.1.2.7.2.3
+    // over the life of a mission Per CCSDS 132.0-B-3 Section 4.1.2.7.2.3
     // Secondary Header flag is 1st bit of 5th byte (index 4)
     uint8_t secondary_hdr_start = 6;                       // starts at 6th byte
     Crypto_TM_Check_For_Secondary_Header(pTfBuffer, &idx); // Sets idx to 6 + secondary_hdr_len + 1
@@ -1367,7 +1367,7 @@ int32_t Crypto_TM_Process_Setup(uint16_t len_ingest, uint16_t *byte_idx, uint8_t
 
     // Check if secondary header is present within frame
     // Note: Secondary headers are static only for a mission phase, not guaranteed static
-    // over the life of a mission Per CCSDS 132.0-B.3 Section 4.1.2.7.2.3
+    // over the life of a mission Per CCSDS 132.0-B-3 Section 4.1.2.7.2.3
     if (status == CRYPTO_LIB_SUCCESS)
     {
         // Secondary Header flag is 1st bit of 5th byte (index 4)
@@ -2494,7 +2494,7 @@ uint32_t Crypto_Prepare_TM_AAD(const uint8_t *buffer, uint16_t len_aad, const ui
  * @param is_encrypted: uint8_t
  * @return uint16_t: Calculated FECF
  *
- * CCSDS Compliance: CCSDS 132.0-B-3 Section 4.1.4 (Frame Error Control Field)
+ * CCSDS Compliance: CCSDS 132.0-B-3 Section 4.1.6 (Frame Error Control Field)
  **/
 static uint16_t Crypto_TM_FECF_Calculate(const uint8_t *data, uint16_t length, uint8_t is_encrypted)
 {
@@ -2533,7 +2533,7 @@ static uint16_t Crypto_TM_FECF_Calculate(const uint8_t *data, uint16_t length, u
  * @param sa_ptr: SecurityAssociation_t* - Security association
  * @return int32_t: Success/Failure
  *
- * CCSDS Compliance: CCSDS 132.0-B-3 Section 4.1.4 (Frame Error Control Field)
+ * CCSDS Compliance: CCSDS 132.0-B-3 Section 4.1.6 (Frame Error Control Field)
  **/
 int32_t Crypto_TM_FECF_Validate(uint8_t *p_ingest, uint16_t len_ingest, SecurityAssociation_t *sa_ptr)
 {
