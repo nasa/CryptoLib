@@ -1246,4 +1246,340 @@ UTEST(EP_KEY_MGMT, TLV_KEY_VERIFY_TESTS)
     // free(tc_nist_processed_frame);
 }
 
+static int ut_build_otar_tc_frame(uint16_t mkid, const uint8_t iv[SDLS_IV_LEN], int num_keys, const uint16_t *ekids,
+                                  const uint8_t (*key_vals)[SDLS_KEY_LEN], uint8_t *frame_out, int *frame_len_out)
+{
+    uint8_t       plaintext[SDLS_EKB_LEN * (SDLS_KEYID_LEN + SDLS_KEY_LEN)];
+    uint8_t       ciphertext[SDLS_EKB_LEN * (SDLS_KEYID_LEN + SDLS_KEY_LEN)];
+    uint8_t       mac[MAC_SIZE];
+    crypto_key_t *mkp     = key_if->get_key(mkid);
+    uint8_t       ecs     = CRYPTO_CIPHER_AES256_GCM;
+    size_t        ekb_len = (size_t)num_keys * (SDLS_KEYID_LEN + SDLS_KEY_LEN);
+    uint16_t      tlv_bytes;
+    uint16_t      tlv_bits;
+    int           total_len;
+    int           idx = 0;
+    int32_t       status;
+
+    if (mkp == NULL)
+    {
+        return -1;
+    }
+
+    for (int i = 0; i < num_keys; i++)
+    {
+        size_t off         = (size_t)i * (SDLS_KEYID_LEN + SDLS_KEY_LEN);
+        plaintext[off]     = (uint8_t)((ekids[i] >> 8) & 0xFFu);
+        plaintext[off + 1] = (uint8_t)(ekids[i] & 0xFFu);
+        memcpy(&plaintext[off + 2], key_vals[i], SDLS_KEY_LEN);
+    }
+
+    status = cryptography_if->cryptography_aead_encrypt(ciphertext, ekb_len, plaintext, ekb_len, mkp->value,
+                                                        mkp->key_len, NULL, (uint8_t *)iv, SDLS_IV_LEN, mac, MAC_SIZE,
+                                                        NULL, 0, CRYPTO_TRUE, CRYPTO_TRUE, CRYPTO_FALSE, &ecs, NULL,
+                                                        NULL);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return -1;
+    }
+
+    tlv_bytes = (uint16_t)(SDLS_KEYID_LEN + SDLS_IV_LEN + ekb_len + MAC_SIZE);
+    tlv_bits  = (uint16_t)(tlv_bytes * BYTE_LEN);
+    total_len = TC_FRAME_HEADER_SIZE + TC_SEGMENT_HDR_SIZE + SPI_LEN + CCSDS_HDR_SIZE + ECSS_PUS_SIZE +
+                SDLS_TLV_HDR_SIZE + tlv_bytes;
+
+    frame_out[idx++] = 0x20;
+    frame_out[idx++] = 0x03;
+    frame_out[idx++] = (uint8_t)(((total_len - 1) >> 8) & 0x03);
+    frame_out[idx++] = (uint8_t)((total_len - 1) & 0xFF);
+    frame_out[idx++] = 0x00;
+
+    frame_out[idx++] = 0xFF;
+    frame_out[idx++] = 0x00;
+    frame_out[idx++] = 0x00;
+
+    frame_out[idx++] = 0x19;
+    frame_out[idx++] = 0x80;
+    frame_out[idx++] = 0xD0;
+    frame_out[idx++] = 0x37;
+    frame_out[idx++] = (uint8_t)((tlv_bytes >> 8) & 0xFFu);
+    frame_out[idx++] = (uint8_t)(tlv_bytes & 0xFFu);
+
+    frame_out[idx++] = 0x19;
+    frame_out[idx++] = 0x7F;
+    frame_out[idx++] = 0x0B;
+    frame_out[idx++] = 0x00;
+
+    frame_out[idx++] = PID_OTAR;
+    frame_out[idx++] = (uint8_t)((tlv_bits >> 8) & 0xFFu);
+    frame_out[idx++] = (uint8_t)(tlv_bits & 0xFFu);
+
+    frame_out[idx++] = (uint8_t)((mkid >> 8) & 0xFFu);
+    frame_out[idx++] = (uint8_t)(mkid & 0xFFu);
+    memcpy(&frame_out[idx], iv, SDLS_IV_LEN);
+    idx += SDLS_IV_LEN;
+    memcpy(&frame_out[idx], ciphertext, ekb_len);
+    idx += (int)ekb_len;
+    memcpy(&frame_out[idx], mac, MAC_SIZE);
+    idx += MAC_SIZE;
+
+    *frame_len_out = idx;
+    return 0;
+}
+
+static void ut_otar_setup_ep_sa0(SaInterface sa_iface)
+{
+    SecurityAssociation_t *test_association = NULL;
+
+    sa_iface->sa_get_from_spi(1, &test_association);
+    test_association->sa_state = SA_NONE;
+
+    sa_iface->sa_get_from_spi(0, &test_association);
+    test_association->sa_state       = SA_OPERATIONAL;
+    test_association->ecs_len        = 1;
+    test_association->ecs            = CRYPTO_CIPHER_NONE;
+    test_association->est            = 0;
+    test_association->ast            = 0;
+    test_association->shsnf_len      = 0;
+    test_association->arsn_len       = 0;
+    test_association->arsnw          = 5;
+    test_association->iv_len         = 0;
+    test_association->shivf_len      = 0;
+    test_association->gvcid_blk.tfvn = 0;
+    test_association->gvcid_blk.scid = 3;
+    test_association->gvcid_blk.vcid = 0;
+}
+
+UTEST(EP_KEY_MGMT, OTAR_REJECT_KEY_ACTIVE_SLOT)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    TCGvcidManagedParameters_t TC_0_Managed_Parameters = {0, 0x0003, 0, TC_NO_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_0_Managed_Parameters);
+
+    int status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    SaInterface sa_iface = get_sa_interface_inmemory();
+    ut_otar_setup_ep_sa0(sa_iface);
+
+    uint8_t       orig_key[SDLS_KEY_LEN];
+    uint8_t       new_keys[1][SDLS_KEY_LEN];
+    uint16_t      ekids[1]        = {140};
+    uint8_t       iv[SDLS_IV_LEN] = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B};
+    uint8_t       frame[TC_MAX_FRAME_SIZE];
+    int           frame_len = 0;
+    TC_t          processed = {0};
+    crypto_key_t *kp        = key_if->get_key(140);
+
+    memset(orig_key, 0xAA, sizeof(orig_key));
+    memset(new_keys[0], 0x11, sizeof(new_keys[0]));
+    memcpy(kp->value, orig_key, SDLS_KEY_LEN);
+    kp->key_len   = SDLS_KEY_LEN;
+    kp->key_state = KEY_ACTIVE;
+
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 1, ekids, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_KEY_STATE_INVALID, status);
+    ASSERT_EQ(KEY_ACTIVE, kp->key_state);
+    ASSERT_EQ(0, memcmp(kp->value, orig_key, SDLS_KEY_LEN));
+
+    Crypto_Shutdown();
+}
+
+UTEST(EP_KEY_MGMT, OTAR_REJECT_SA_BOUND_KEY)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    TCGvcidManagedParameters_t TC_0_Managed_Parameters = {0, 0x0003, 0, TC_NO_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_0_Managed_Parameters);
+
+    int status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    SaInterface sa_iface = get_sa_interface_inmemory();
+    ut_otar_setup_ep_sa0(sa_iface);
+
+    SecurityAssociation_t *sa_ptr = NULL;
+    uint8_t                orig_ek[SDLS_KEY_LEN];
+    uint8_t                orig_ak[SDLS_KEY_LEN];
+    uint8_t                new_keys[1][SDLS_KEY_LEN];
+    uint16_t               ekids[1];
+    uint8_t                iv[SDLS_IV_LEN] = {0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B};
+    uint8_t                frame[TC_MAX_FRAME_SIZE];
+    int                    frame_len = 0;
+    TC_t                   processed = {0};
+
+    /* SA_OPERATIONAL encryption key (ekid = 141) */
+    crypto_key_t *kp141 = key_if->get_key(141);
+    memset(orig_ek, 0xBB, sizeof(orig_ek));
+    memset(new_keys[0], 0x22, sizeof(new_keys[0]));
+    memcpy(kp141->value, orig_ek, SDLS_KEY_LEN);
+    kp141->key_len   = SDLS_KEY_LEN;
+    kp141->key_state = KEY_PREACTIVE;
+
+    sa_iface->sa_get_from_spi(2, &sa_ptr);
+    sa_ptr->sa_state = SA_OPERATIONAL;
+    sa_ptr->est      = 1;
+    sa_ptr->ekid     = 141;
+
+    ekids[0] = 141;
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 1, ekids, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_KEY_STATE_INVALID, status);
+    ASSERT_EQ(KEY_PREACTIVE, kp141->key_state);
+    ASSERT_EQ(0, memcmp(kp141->value, orig_ek, SDLS_KEY_LEN));
+
+    /* SA_KEYED authentication key (akid = 142) */
+    crypto_key_t *kp142 = key_if->get_key(142);
+    memset(orig_ak, 0xCC, sizeof(orig_ak));
+    memset(new_keys[0], 0x33, sizeof(new_keys[0]));
+    memcpy(kp142->value, orig_ak, SDLS_KEY_LEN);
+    kp142->key_len   = SDLS_KEY_LEN;
+    kp142->key_state = KEY_DEACTIVATED;
+
+    sa_iface->sa_get_from_spi(3, &sa_ptr);
+    sa_ptr->sa_state = SA_KEYED;
+    sa_ptr->ast      = 1;
+    sa_ptr->akid     = 142;
+
+    iv[SDLS_IV_LEN - 1]++;
+    ekids[0] = 142;
+    memset(&processed, 0, sizeof(processed));
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 1, ekids, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_KEY_STATE_INVALID, status);
+    ASSERT_EQ(KEY_DEACTIVATED, kp142->key_state);
+    ASSERT_EQ(0, memcmp(kp142->value, orig_ak, SDLS_KEY_LEN));
+
+    Crypto_Shutdown();
+}
+
+UTEST(EP_KEY_MGMT, OTAR_MULTI_KEY_ATOMICITY)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    TCGvcidManagedParameters_t TC_0_Managed_Parameters = {0, 0x0003, 0, TC_NO_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_0_Managed_Parameters);
+
+    int status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    SaInterface sa_iface = get_sa_interface_inmemory();
+    ut_otar_setup_ep_sa0(sa_iface);
+
+    uint8_t       orig_143[SDLS_KEY_LEN];
+    uint8_t       orig_140[SDLS_KEY_LEN];
+    uint8_t       new_keys[2][SDLS_KEY_LEN];
+    uint8_t       iv[SDLS_IV_LEN] = {0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B};
+    uint8_t       frame[TC_MAX_FRAME_SIZE];
+    int           frame_len = 0;
+    TC_t          processed = {0};
+    crypto_key_t *kp140     = key_if->get_key(140);
+    crypto_key_t *kp143     = key_if->get_key(143);
+
+    memset(orig_140, 0xA0, sizeof(orig_140));
+    memset(orig_143, 0xDD, sizeof(orig_143));
+    memcpy(kp140->value, orig_140, SDLS_KEY_LEN);
+    kp140->key_len   = SDLS_KEY_LEN;
+    kp140->key_state = KEY_ACTIVE;
+    memcpy(kp143->value, orig_143, SDLS_KEY_LEN);
+    kp143->key_len   = SDLS_KEY_LEN;
+    kp143->key_state = KEY_DESTROYED;
+
+    /* Key 1 valid (143), Key 2 active (140): slot 143 must remain untouched */
+    uint16_t ekids_active[2] = {143, 140};
+    memset(new_keys[0], 0x44, sizeof(new_keys[0]));
+    memset(new_keys[1], 0x55, sizeof(new_keys[1]));
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 2, ekids_active, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_KEY_STATE_INVALID, status);
+    ASSERT_EQ(KEY_DESTROYED, kp143->key_state);
+    ASSERT_EQ(0, memcmp(kp143->value, orig_143, SDLS_KEY_LEN));
+    ASSERT_EQ(KEY_ACTIVE, kp140->key_state);
+    ASSERT_EQ(0, memcmp(kp140->value, orig_140, SDLS_KEY_LEN));
+
+    /* Key 1 valid (143), Key 2 master key (0): slot 143 must remain untouched */
+    uint16_t ekids_mkid[2] = {143, 0};
+    iv[SDLS_IV_LEN - 1]++;
+    memset(&processed, 0, sizeof(processed));
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 2, ekids_mkid, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERROR, status);
+    ASSERT_EQ(KEY_DESTROYED, kp143->key_state);
+    ASSERT_EQ(0, memcmp(kp143->value, orig_143, SDLS_KEY_LEN));
+
+    /* Duplicate Key ID in the same OTAR PDU: must fail closed without mutating slot 143 */
+    uint16_t ekids_dup[2] = {143, 143};
+    iv[SDLS_IV_LEN - 1]++;
+    memset(&processed, 0, sizeof(processed));
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 2, ekids_dup, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_KEY_ID_ERROR, status);
+    ASSERT_EQ(KEY_DESTROYED, kp143->key_state);
+    ASSERT_EQ(0, memcmp(kp143->value, orig_143, SDLS_KEY_LEN));
+
+    Crypto_Shutdown();
+}
+
+UTEST(EP_KEY_MGMT, OTAR_NOMINAL_UNBOUND_SLOTS)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
+                     TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_FALSE, 0x3F,
+                     SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
+
+    TCGvcidManagedParameters_t TC_0_Managed_Parameters = {0, 0x0003, 0, TC_NO_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_0_Managed_Parameters);
+
+    int status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    SaInterface sa_iface = get_sa_interface_inmemory();
+    ut_otar_setup_ep_sa0(sa_iface);
+
+    uint8_t       new_keys[3][SDLS_KEY_LEN];
+    uint16_t      ekids[3]        = {144, 145, 146};
+    uint8_t       iv[SDLS_IV_LEN] = {0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B};
+    uint8_t       frame[TC_MAX_FRAME_SIZE];
+    int           frame_len = 0;
+    TC_t          processed = {0};
+    crypto_key_t *kp144     = key_if->get_key(144);
+    crypto_key_t *kp145     = key_if->get_key(145);
+    crypto_key_t *kp146     = key_if->get_key(146);
+
+    kp144->key_state = KEY_PREACTIVE;
+    kp145->key_state = KEY_DEACTIVATED;
+    kp146->key_state = KEY_DESTROYED;
+
+    memset(new_keys[0], 0x71, sizeof(new_keys[0]));
+    memset(new_keys[1], 0x72, sizeof(new_keys[1]));
+    memset(new_keys[2], 0x73, sizeof(new_keys[2]));
+
+    ASSERT_EQ(0, ut_build_otar_tc_frame(0, iv, 3, ekids, new_keys, frame, &frame_len));
+    status = Crypto_TC_ProcessSecurity(frame, &frame_len, &processed);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(KEY_PREACTIVE, kp144->key_state);
+    ASSERT_EQ(KEY_PREACTIVE, kp145->key_state);
+    ASSERT_EQ(KEY_PREACTIVE, kp146->key_state);
+    ASSERT_EQ(0, memcmp(kp144->value, new_keys[0], SDLS_KEY_LEN));
+    ASSERT_EQ(0, memcmp(kp145->value, new_keys[1], SDLS_KEY_LEN));
+    ASSERT_EQ(0, memcmp(kp146->value, new_keys[2], SDLS_KEY_LEN));
+
+    Crypto_Shutdown();
+}
+
 UTEST_MAIN();

@@ -29,6 +29,56 @@
 #include <string.h>
 
 /*
+** Local Helpers
+*/
+/**
+ * @brief Function: crypto_key_is_bound_to_sa
+ * Checks whether any SA in SA_KEYED or SA_OPERATIONAL state currently references the given Key ID.
+ * @param kid: uint16_t
+ * @return uint8_t: CRYPTO_TRUE if bound to a keyed or operational SA, CRYPTO_FALSE otherwise
+ **/
+static uint8_t crypto_key_is_bound_to_sa(uint16_t kid)
+{
+    uint32_t spi;
+
+    if ((sa_if == NULL) || (sa_if->sa_get_from_spi == NULL))
+    {
+        return CRYPTO_FALSE;
+    }
+
+    for (spi = 0; spi < (uint32_t)NUM_SA; spi++)
+    {
+        SecurityAssociation_t *sa_ptr    = NULL;
+        int32_t                sa_status = sa_if->sa_get_from_spi((uint16_t)spi, &sa_ptr);
+        uint8_t                bound     = CRYPTO_FALSE;
+
+        if ((sa_ptr != NULL) && ((sa_ptr->sa_state == SA_OPERATIONAL) || (sa_ptr->sa_state == SA_KEYED)))
+        {
+            uint8_t uses_ekid = (sa_ptr->est == 1) || ((sa_ptr->ast == 1) && (sa_ptr->acs == CRYPTO_MAC_NONE) &&
+                                                       (Crypto_Is_AEAD_Algorithm(sa_ptr->ecs) == CRYPTO_TRUE));
+            uint8_t uses_akid = (sa_ptr->ast == 1);
+
+            if ((uses_ekid && (sa_ptr->ekid == kid)) || (uses_akid && (sa_ptr->akid == kid)))
+            {
+                bound = CRYPTO_TRUE;
+            }
+        }
+
+        if ((crypto_config_global.sa_type == SA_TYPE_MARIADB) && (sa_status == CRYPTO_LIB_SUCCESS) && (sa_ptr != NULL))
+        {
+            free(sa_ptr);
+        }
+
+        if (bound == CRYPTO_TRUE)
+        {
+            return CRYPTO_TRUE;
+        }
+    }
+
+    return CRYPTO_FALSE;
+}
+
+/*
 ** Key Management Services
 */
 /**
@@ -58,13 +108,20 @@ int32_t Crypto_Key_OTAR(void)
                    (SDLS_KEYID_LEN + SDLS_KEY_LEN);
     int           w;
     crypto_key_t *ekp = NULL;
+    crypto_key_t *target_keys[SDLS_EKB_LEN];
+
+    if (key_if == NULL)
+    {
+        return CRYPTOGRAPHY_UNSUPPORTED_OPERATION_FOR_KEY_RING;
+    }
 
 #ifdef DEBUG
     int expected_pdu_len = SDLS_KEYID_LEN + SDLS_IV_LEN + ((SDLS_KEYID_LEN + SDLS_KEY_LEN) * pdu_keys) + MAC_SIZE;
     printf("Expected PDU Length: %d (%d keys)\n", expected_pdu_len, pdu_keys);
 #endif
-    if ((sdls_frame.tlv_pdu.hdr.pdu_len / BYTE_LEN) <
-        SDLS_KEYID_LEN + SDLS_IV_LEN + ((SDLS_KEYID_LEN + SDLS_KEY_LEN) * pdu_keys) + MAC_SIZE)
+    if ((pdu_keys < 0) || (pdu_keys > SDLS_EKB_LEN) ||
+        ((sdls_frame.tlv_pdu.hdr.pdu_len / BYTE_LEN) <
+         SDLS_KEYID_LEN + SDLS_IV_LEN + ((SDLS_KEYID_LEN + SDLS_KEY_LEN) * pdu_keys) + MAC_SIZE))
     {
         return CRYPTO_LIB_ERR_OTAR_BAD_TLV_LENGTH;
     }
@@ -158,10 +215,14 @@ int32_t Crypto_Key_OTAR(void)
         return status;
     }
 
-    // Read in Decrypted Data
-    for (count = 14; x < pdu_keys; x++)
+    // Phase 1: Parse and validate all decrypted key blocks before mutating any key slot
+    count = 14;
+    for (x = 0; x < pdu_keys; x++)
     { // Encrypted Key Blocks
-        packet.EKB[x].ekid = (sdls_frame.tlv_pdu.data[count] << BYTE_LEN) | (sdls_frame.tlv_pdu.data[count + 1]);
+        packet.EKB[x].ekid =
+            ((uint16_t)sdls_frame.tlv_pdu.data[count] << BYTE_LEN) | (uint16_t)sdls_frame.tlv_pdu.data[count + 1];
+        count += SDLS_KEYID_LEN;
+
         if (packet.EKB[x].ekid < MKID_MAX)
         {
             report.af = 1;
@@ -182,33 +243,59 @@ int32_t Crypto_Key_OTAR(void)
             status = CRYPTO_LIB_ERROR;
             return status;
         }
-        else
+
+        for (y = 0; y < x; y++)
         {
-            ekp = key_if->get_key(packet.EKB[x].ekid);
-            if (ekp == NULL)
+            if (packet.EKB[y].ekid == packet.EKB[x].ekid)
             {
+#ifdef DEBUG
+                printf(KRED "Error: Duplicate Key ID %u in OTAR PDU! \n" RESET, packet.EKB[x].ekid);
+#endif
                 return CRYPTO_LIB_ERR_KEY_ID_ERROR;
             }
-
-            count = count + 2;
-#ifdef DEBUG
-            printf("\t Key %d = %d\n", x, packet.EKB[x].ekid);
-#endif
-            for (y = count; y < (SDLS_KEY_LEN + count); y++)
-            {
-                // Encrypted Key
-                packet.EKB[x].ek[y - count] = sdls_frame.tlv_pdu.data[y];
-#ifdef SA_DEBUG
-                printf("\t packet.EKB[%d].ek[%d] = 0x%02x\n", x, y - count, packet.EKB[x].ek[y - count]);
-#endif
-                // Setup Key Ring
-                ekp->value[y - count] = sdls_frame.tlv_pdu.data[y];
-            }
-            count = count + SDLS_KEY_LEN;
-
-            // Set state to PREACTIVE
-            ekp->key_state = KEY_PREACTIVE;
         }
+
+        ekp = key_if->get_key(packet.EKB[x].ekid);
+        if (ekp == NULL)
+        {
+            return CRYPTO_LIB_ERR_KEY_ID_ERROR;
+        }
+
+        if ((ekp->key_state == KEY_ACTIVE) || (crypto_key_is_bound_to_sa(packet.EKB[x].ekid) == CRYPTO_TRUE))
+        {
+#ifdef DEBUG
+            printf(KRED "Error: Cannot OTAR active or SA-bound key %u! \n" RESET, packet.EKB[x].ekid);
+#endif
+            return CRYPTO_LIB_ERR_KEY_STATE_INVALID;
+        }
+
+        target_keys[x] = ekp;
+        for (y = 0; y < SDLS_KEY_LEN; y++)
+        {
+            // Decrypted Key
+            packet.EKB[x].ek[y] = sdls_frame.tlv_pdu.data[count + y];
+        }
+        count += SDLS_KEY_LEN;
+    }
+
+    // Phase 2: Commit all validated key blocks atomically into the key ring
+    for (x = 0; x < pdu_keys; x++)
+    {
+#ifdef DEBUG
+        printf("\t Key %d = %d\n", x, packet.EKB[x].ekid);
+#endif
+        ekp = target_keys[x];
+        for (y = 0; y < SDLS_KEY_LEN; y++)
+        {
+#ifdef SA_DEBUG
+            printf("\t packet.EKB[%d].ek[%d] = 0x%02x\n", x, y, packet.EKB[x].ek[y]);
+#endif
+            // Setup Key Ring
+            ekp->value[y] = packet.EKB[x].ek[y];
+        }
+
+        // Set state to PREACTIVE
+        ekp->key_state = KEY_PREACTIVE;
     }
 
 #ifdef PDU_DEBUG
