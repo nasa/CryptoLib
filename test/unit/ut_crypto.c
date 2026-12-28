@@ -475,4 +475,127 @@ UTEST(CRYPTO_C, OTAR_0_140_142_FAIL_TEST)
     free(buffer_OTAR_b);
 }
 #endif // CRYPTO_EPROC
+
+/**
+ * @brief Unit Test: AES-GCM anti-replay partial-IV slice handling with static non-transmitted prefix
+ **/
+UTEST(CRYPTO_C, ANTI_REPLAY_GCM_PARTIAL_IV_STATIC_PREFIX)
+{
+    remove("sa_save_file.bin");
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Init_TC_Unit_Test());
+
+    SecurityAssociation_t sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.ecs       = CRYPTO_CIPHER_AES256_GCM;
+    sa.iv_len    = 12;
+    sa.shivf_len = 4;
+    sa.arsnw     = 5;
+    sa.null_iv   = IV_NULL_FALSE;
+    sa.null_arsn = ARSN_NULL_FALSE;
+    sa.arsn_len  = 0;
+    sa.shsnf_len = 0;
+
+    const uint8_t static_prefix[8] = {0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x07, 0x08};
+    memcpy(sa.iv, static_prefix, sizeof(static_prefix));
+    sa.iv[8]  = 0x00;
+    sa.iv[9]  = 0x00;
+    sa.iv[10] = 0x00;
+    sa.iv[11] = 0x01;
+
+    uint8_t rx_iv[IV_SIZE];
+    uint8_t arsn_buf[ARSN_SIZE];
+    memset(rx_iv, 0, sizeof(rx_iv));
+    memset(arsn_buf, 0, sizeof(arsn_buf));
+    memcpy(rx_iv, static_prefix, sizeof(static_prefix));
+
+    // Sequential valid partial-IV frames: counter 1 -> 2 -> 3 must succeed
+    rx_iv[11]      = 0x02;
+    int32_t status = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, memcmp(sa.iv, rx_iv, sa.iv_len));
+
+    rx_iv[11] = 0x03;
+    status    = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, memcmp(sa.iv, rx_iv, sa.iv_len));
+
+    // Replayed counter 3 must fail closed and leave stored IV unchanged
+    status = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(0x03, sa.iv[11]);
+
+    // Out-of-window counter 9 (delta 6 > arsnw 5) must fail closed
+    rx_iv[11] = 0x09;
+    status    = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(0x03, sa.iv[11]);
+
+    // Rollover of transmitted 4-byte suffix must succeed while keeping static prefix intact
+    sa.iv[8]  = 0xFF;
+    sa.iv[9]  = 0xFF;
+    sa.iv[10] = 0xFF;
+    sa.iv[11] = 0xFE;
+    rx_iv[8]  = 0xFF;
+    rx_iv[9]  = 0xFF;
+    rx_iv[10] = 0xFF;
+    rx_iv[11] = 0xFF;
+    status    = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    rx_iv[8]  = 0x00;
+    rx_iv[9]  = 0x00;
+    rx_iv[10] = 0x00;
+    rx_iv[11] = 0x00;
+    status    = Crypto_Check_Anti_Replay(&sa, arsn_buf, rx_iv, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    ASSERT_EQ(0, memcmp(sa.iv, static_prefix, sizeof(static_prefix)));
+    ASSERT_EQ(0x00, sa.iv[11]);
+
+    // Rollover-zone replay regression: zero prefix with suffix near rollover must still reject replay
+    SecurityAssociation_t sa_rollover;
+    memset(&sa_rollover, 0, sizeof(sa_rollover));
+    sa_rollover.ecs       = CRYPTO_CIPHER_AES256_GCM;
+    sa_rollover.iv_len    = 12;
+    sa_rollover.shivf_len = 6;
+    sa_rollover.arsnw     = 5;
+    sa_rollover.iv[6]     = 0xFF;
+    sa_rollover.iv[7]     = 0xFF;
+    sa_rollover.iv[8]     = 0xFF;
+    sa_rollover.iv[9]     = 0xFF;
+    sa_rollover.iv[10]    = 0xFF;
+    sa_rollover.iv[11]    = 0xFD;
+    uint8_t replay_iv[IV_SIZE];
+    memcpy(replay_iv, sa_rollover.iv, IV_SIZE);
+    int8_t iv_valid = -1;
+    status = Crypto_Check_Anti_Replay_GCM(&sa_rollover, replay_iv, &iv_valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(-1, iv_valid);
+
+    // Invalid SA config: shivf_len > iv_len must fail closed before pointer arithmetic
+    sa.iv_len    = 8;
+    sa.shivf_len = 12;
+    iv_valid     = -1;
+    status       = Crypto_Check_Anti_Replay_GCM(&sa, rx_iv, &iv_valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_LEN_SHORTER_THAN_SEC_HEADER_LENGTH, status);
+    ASSERT_EQ(-1, iv_valid);
+
+    // Invalid SA config: shivf_len == 0 with static non-transmitted IV must fail closed
+    sa.iv_len    = 12;
+    sa.shivf_len = 0;
+    iv_valid     = -1;
+    status       = Crypto_Check_Anti_Replay_GCM(&sa, rx_iv, &iv_valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_IV_CONFIG, status);
+    ASSERT_EQ(-1, iv_valid);
+
+    // NULL pointer guards on Crypto_Check_Anti_Replay_GCM
+    sa.shivf_len = 4;
+    ASSERT_EQ(CRYPTO_LIB_ERR_NULL_BUFFER,
+              Crypto_Check_Anti_Replay_GCM(NULL, rx_iv, &iv_valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+    ASSERT_EQ(CRYPTO_LIB_ERR_NULL_BUFFER,
+              Crypto_Check_Anti_Replay_GCM(&sa, rx_iv, NULL, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+    ASSERT_EQ(CRYPTO_LIB_ERR_NULL_IV,
+              Crypto_Check_Anti_Replay_GCM(&sa, NULL, &iv_valid, SA_INCREMENT_NONTRANSMITTED_IV_FALSE));
+
+    Crypto_Shutdown();
+}
+
 UTEST_MAIN();

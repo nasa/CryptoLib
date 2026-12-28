@@ -1893,4 +1893,117 @@ UTEST(TC_PROCESS, PAD_UNDERFLOW_ERROR)
     Crypto_Shutdown();
 }
 
+UTEST(TC_PROCESS, PARTIAL_IV_STATIC_PREFIX_GCM_ANTI_REPLAY)
+{
+    remove("sa_save_file.bin");
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+                            IV_INTERNAL);
+    Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_FALSE, TC_HAS_PUS_HDR,
+                     TC_IGNORE_ANTI_REPLAY_FALSE, TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE,
+                     TC_CHECK_FECF_TRUE, 0x3F, SA_INCREMENT_NONTRANSMITTED_IV_FALSE);
+
+    TCGvcidManagedParameters_t TC_UT_Managed_Parameters = {0, 0x0003, 0, TC_HAS_FECF, TC_HAS_SEGMENT_HDRS, 1024, 1};
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_UT_Managed_Parameters);
+    TC_UT_Managed_Parameters.vcid = 1;
+    Crypto_Config_Add_TC_Gvcid_Managed_Parameters(TC_UT_Managed_Parameters);
+
+    int32_t status = Crypto_Init();
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    SaInterface            sa_if            = get_sa_interface_inmemory();
+    SecurityAssociation_t *test_association = NULL;
+
+    // Deactivate default clear SA 1 so GVCID selects SA 4
+    sa_if->sa_get_from_spi(1, &test_association);
+    test_association->sa_state = SA_NONE;
+
+    // Configure SA 4: AES-256-GCM, iv_len=12, shivf_len=4, non-zero 8-byte static prefix, arsnw=5
+    sa_if->sa_get_from_spi(4, &test_association);
+    test_association->sa_state       = SA_OPERATIONAL;
+    test_association->gvcid_blk.tfvn = 0;
+    test_association->gvcid_blk.scid = 0x0003;
+    test_association->gvcid_blk.vcid = 0;
+    test_association->est            = 1;
+    test_association->ast            = 1;
+    test_association->ecs_len        = 1;
+    test_association->ecs            = CRYPTO_CIPHER_AES256_GCM;
+    test_association->ekid           = 130;
+    test_association->iv_len         = 12;
+    test_association->shivf_len      = 4;
+    test_association->arsn_len       = 0;
+    test_association->shsnf_len      = 0;
+    test_association->arsnw          = 5;
+    test_association->stmacf_len     = 16;
+
+    const uint8_t static_prefix[8] = {0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x07, 0x08};
+    memcpy(test_association->iv, static_prefix, sizeof(static_prefix));
+    test_association->iv[8]  = 0x00;
+    test_association->iv[9]  = 0x00;
+    test_association->iv[10] = 0x00;
+    test_association->iv[11] = 0x02;
+
+    char    *raw_tc_h   = "20030015000080d2c70008197f0b00310000b1fe3128";
+    uint8_t *raw_tc_b   = NULL;
+    int      raw_tc_len = 0;
+    hex_conversion(raw_tc_h, (char **)&raw_tc_b, &raw_tc_len);
+
+    // Generate 3 sequential valid frames (counters 2, 3, 4) plus 1 out-of-window frame (counter 10)
+    uint8_t *enc_frames[4]     = {NULL, NULL, NULL, NULL};
+    uint16_t enc_frame_lens[4] = {0, 0, 0, 0};
+
+    for (int i = 0; i < 3; i++)
+    {
+        status = Crypto_TC_ApplySecurity(raw_tc_b, (uint16_t)raw_tc_len, &enc_frames[i], &enc_frame_lens[i]);
+        ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+    }
+
+    // Generate out-of-window frame with counter 10 (delta 6 after frame 3's counter 4)
+    test_association->iv[11] = 0x0A;
+    status = Crypto_TC_ApplySecurity(raw_tc_b, (uint16_t)raw_tc_len, &enc_frames[3], &enc_frame_lens[3]);
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+
+    // Reset receiver SA IV to counter 1 with the same non-zero static prefix
+    memcpy(test_association->iv, static_prefix, sizeof(static_prefix));
+    test_association->iv[8]  = 0x00;
+    test_association->iv[9]  = 0x00;
+    test_association->iv[10] = 0x00;
+    test_association->iv[11] = 0x01;
+
+    TC_t *tc_processed = calloc(1, sizeof(TC_t));
+    ASSERT_TRUE(tc_processed != NULL);
+
+    // Process sequential frames 2, 3, 4: all must pass and advance stored IV
+    for (int i = 0; i < 3; i++)
+    {
+        int frame_len = (int)enc_frame_lens[i];
+        memset(tc_processed, 0, sizeof(TC_t));
+        status = Crypto_TC_ProcessSecurity(enc_frames[i], &frame_len, tc_processed);
+        ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
+        ASSERT_EQ(0, memcmp(test_association->iv, static_prefix, sizeof(static_prefix)));
+        ASSERT_EQ((uint8_t)(0x02 + i), test_association->iv[11]);
+    }
+
+    // Replay frame 2 (counter 3): must fail closed
+    int replay_len = (int)enc_frame_lens[1];
+    memset(tc_processed, 0, sizeof(TC_t));
+    status = Crypto_TC_ProcessSecurity(enc_frames[1], &replay_len, tc_processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(0x04, test_association->iv[11]);
+
+    // Out-of-window frame (counter 10, delta 6 > arsnw 5): must fail closed
+    int oow_len = (int)enc_frame_lens[3];
+    memset(tc_processed, 0, sizeof(TC_t));
+    status = Crypto_TC_ProcessSecurity(enc_frames[3], &oow_len, tc_processed);
+    ASSERT_EQ(CRYPTO_LIB_ERR_IV_OUTSIDE_WINDOW, status);
+    ASSERT_EQ(0x04, test_association->iv[11]);
+
+    for (int i = 0; i < 4; i++)
+    {
+        free(enc_frames[i]);
+    }
+    free(tc_processed);
+    free(raw_tc_b);
+    Crypto_Shutdown();
+}
+
 UTEST_MAIN();
