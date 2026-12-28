@@ -76,6 +76,44 @@ UTEST(EP_SA_MGMT, SET_ARSNW_REJECTS_NON_AUTHENTICATING_SA)
     Crypto_Shutdown();
 }
 
+UTEST(EP_SA_MGMT, SET_ARSN_CHECKS_CONFIGURED_LENGTH)
+{
+    remove("sa_save_file.bin");
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, InitSaValidationTest());
+
+    SaInterface sa_if = get_sa_interface_inmemory();
+    SecurityAssociation_t *sa_ptr = NULL;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(4, &sa_ptr));
+    ASSERT_TRUE(sa_ptr->sa_state == SA_KEYED);
+    ASSERT_TRUE(sa_ptr->ast == 1);
+
+    TC_t tc_frame = {0};
+    sdls_frame.tlv_pdu.data[0] = 0;
+    sdls_frame.tlv_pdu.data[1] = 4;
+    for (int i = 0; i < ARSN_SIZE; ++i)
+    {
+        sa_ptr->arsn[i] = 0;
+        sdls_frame.tlv_pdu.data[i + 2] = (uint8_t)(i + 1);
+    }
+
+    sa_ptr->arsn_len = 0;
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_ARSN_CONFIG, sa_if->sa_setARSN(&tc_frame));
+    sa_ptr->arsn_len = ARSN_SIZE + 1;
+    ASSERT_EQ(CRYPTO_LIB_ERR_INVALID_SA_ARSN_CONFIG, sa_if->sa_setARSN(&tc_frame));
+    for (int i = 0; i < ARSN_SIZE; ++i)
+    {
+        ASSERT_EQ(0, sa_ptr->arsn[i]);
+    }
+
+    sa_ptr->arsn_len = ARSN_SIZE;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_setARSN(&tc_frame));
+    for (int i = 0; i < ARSN_SIZE; ++i)
+    {
+        ASSERT_EQ(i + 1, sa_ptr->arsn[i]);
+    }
+    Crypto_Shutdown();
+}
+
 UTEST(EP_SA_MGMT, SET_ARSN_ACCEPTS_AUTHENTICATING_SA)
 {
     remove("sa_save_file.bin");
@@ -83,15 +121,15 @@ UTEST(EP_SA_MGMT, SET_ARSN_ACCEPTS_AUTHENTICATING_SA)
 
     SaInterface sa_if = get_sa_interface_inmemory();
     SecurityAssociation_t *sa_ptr = NULL;
-    sa_if->sa_get_from_spi(7, &sa_ptr);
-    sa_ptr->sa_state = SA_KEYED;
-    sa_ptr->ast = 1;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(4, &sa_ptr));
+    ASSERT_TRUE(sa_ptr->sa_state == SA_KEYED);
+    ASSERT_TRUE(sa_ptr->ast == 1);
     sa_ptr->arsn_len = 2;
 
     TC_t tc_frame = {0};
     tc_frame.tc_sec_header.spi = 0;
     sdls_frame.tlv_pdu.data[0] = 0;
-    sdls_frame.tlv_pdu.data[1] = 7;
+    sdls_frame.tlv_pdu.data[1] = 4;
     sdls_frame.tlv_pdu.data[2] = 0xAA;
     sdls_frame.tlv_pdu.data[3] = 0x55;
 
@@ -108,14 +146,14 @@ UTEST(EP_SA_MGMT, SET_ARSNW_ACCEPTS_AUTHENTICATING_SA)
 
     SaInterface sa_if = get_sa_interface_inmemory();
     SecurityAssociation_t *sa_ptr = NULL;
-    sa_if->sa_get_from_spi(3, &sa_ptr);
-    sa_ptr->sa_state = SA_KEYED;
-    sa_ptr->ast = 1;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_get_from_spi(4, &sa_ptr));
+    ASSERT_TRUE(sa_ptr->sa_state == SA_KEYED);
+    ASSERT_TRUE(sa_ptr->ast == 1);
 
     TC_t tc_frame = {0};
     tc_frame.tc_sec_header.spi = 0;
     sdls_frame.tlv_pdu.data[0] = 0;
-    sdls_frame.tlv_pdu.data[1] = 3;
+    sdls_frame.tlv_pdu.data[1] = 4;
     sdls_frame.tlv_pdu.data[2] = 9;
 
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, sa_if->sa_setARSNW(&tc_frame));

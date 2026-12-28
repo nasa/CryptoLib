@@ -1744,6 +1744,10 @@ static int32_t sa_setARSN(TC_t *tc_frame)
 #endif
         return CRYPTO_LIB_ERR_INVALID_SA_SERVICE_TYPE;
     }
+    if (sa[spi].arsn_len == 0 || sa[spi].arsn_len > ARSN_SIZE)
+    {
+        return CRYPTO_LIB_ERR_INVALID_SA_ARSN_CONFIG;
+    }
 
 #ifdef PDU_DEBUG
     printf("SPI %d ARSN updated to: 0x", spi);
