@@ -1350,13 +1350,25 @@ int32_t Crypto_Check_Anti_Replay_GCM(SecurityAssociation_t *sa_ptr, uint8_t *iv,
                                      uint8_t increment_nontransmitted)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
+    if (sa_ptr == NULL || iv_valid == NULL)
+    {
+        return CRYPTO_LIB_ERR_NULL_BUFFER;
+    }
     if ((sa_ptr->iv_len > 0) &&
         (sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM || sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM_SIV))
     {
+        if (iv == NULL)
+        {
+            return CRYPTO_LIB_ERR_NULL_IV;
+        }
         // Check IV Length
         if (sa_ptr->iv_len > IV_SIZE)
         {
             status = CRYPTO_LIB_ERR_IV_GREATER_THAN_MAX_LENGTH;
+        }
+        else if (sa_ptr->shivf_len > sa_ptr->iv_len)
+        {
+            status = CRYPTO_LIB_ERR_IV_LEN_SHORTER_THAN_SEC_HEADER_LENGTH;
         }
         if (status == CRYPTO_LIB_SUCCESS)
         {
@@ -1370,10 +1382,15 @@ int32_t Crypto_Check_Anti_Replay_GCM(SecurityAssociation_t *sa_ptr, uint8_t *iv,
             }
             else // SA_INCREMENT_NONTRANSMITTED_IV_FALSE
             {
+                if (sa_ptr->shivf_len == 0)
+                {
+                    return CRYPTO_LIB_ERR_INVALID_SA_IV_CONFIG;
+                }
+                uint8_t iv_offset = sa_ptr->iv_len - sa_ptr->shivf_len;
+
                 // Whole IV gets checked in MAC validation previously, this only verifies transmitted portion is what we
                 // expect.
-                status = Crypto_window(iv, sa_ptr->iv + (sa_ptr->iv_len - sa_ptr->shivf_len), sa_ptr->shivf_len,
-                                       sa_ptr->arsnw);
+                status = Crypto_window(iv + iv_offset, sa_ptr->iv + iv_offset, sa_ptr->shivf_len, sa_ptr->arsnw);
             }
 #ifdef DEBUG
             printf("Received IV is\n\t");
