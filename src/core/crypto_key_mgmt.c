@@ -29,6 +29,72 @@
 #include <string.h>
 
 /*
+** Local Helpers
+*/
+/**
+ * @brief Function: crypto_secure_zeroize
+ * Optimization-resistant ISO C99 byte-wise memory zeroization.
+ * @param ptr: void*
+ * @param len: size_t
+ **/
+static void crypto_secure_zeroize(void *ptr, size_t len)
+{
+    volatile uint8_t *p = (volatile uint8_t *)ptr;
+
+    while (len-- > 0)
+    {
+        *p++ = 0;
+    }
+}
+
+/**
+ * @brief Function: crypto_key_is_bound_to_sa
+ * Checks whether any SA in SA_KEYED or SA_OPERATIONAL state currently references the given Key ID.
+ * @param kid: uint16_t
+ * @return uint8_t: CRYPTO_TRUE if bound to a keyed or operational SA, CRYPTO_FALSE otherwise
+ **/
+static uint8_t crypto_key_is_bound_to_sa(uint16_t kid)
+{
+    uint32_t spi;
+
+    if ((sa_if == NULL) || (sa_if->sa_get_from_spi == NULL))
+    {
+        return CRYPTO_FALSE;
+    }
+
+    for (spi = 0; spi < (uint32_t)NUM_SA; spi++)
+    {
+        SecurityAssociation_t *sa_ptr    = NULL;
+        int32_t                sa_status = sa_if->sa_get_from_spi((uint16_t)spi, &sa_ptr);
+        uint8_t                bound     = CRYPTO_FALSE;
+
+        if ((sa_ptr != NULL) && ((sa_ptr->sa_state == SA_OPERATIONAL) || (sa_ptr->sa_state == SA_KEYED)))
+        {
+            uint8_t uses_ekid = (sa_ptr->est == 1) || ((sa_ptr->ast == 1) && (sa_ptr->acs == CRYPTO_MAC_NONE) &&
+                                                       (Crypto_Is_AEAD_Algorithm(sa_ptr->ecs) == CRYPTO_TRUE));
+            uint8_t uses_akid = (sa_ptr->ast == 1);
+
+            if ((uses_ekid && (sa_ptr->ekid == kid)) || (uses_akid && (sa_ptr->akid == kid)))
+            {
+                bound = CRYPTO_TRUE;
+            }
+        }
+
+        if ((crypto_config_global.sa_type == SA_TYPE_MARIADB) && (sa_status == CRYPTO_LIB_SUCCESS) && (sa_ptr != NULL))
+        {
+            free(sa_ptr);
+        }
+
+        if (bound == CRYPTO_TRUE)
+        {
+            return CRYPTO_TRUE;
+        }
+    }
+
+    return CRYPTO_FALSE;
+}
+
+/*
 ** Key Management Services
 */
 /**
@@ -242,8 +308,10 @@ int32_t Crypto_Key_update(uint8_t state)
     int32_t        status;
     crypto_key_t  *ekp = NULL;
     int            x;
+    int            y;
     int            pdu_length   = sdls_frame.tlv_pdu.hdr.pdu_len / 8;
     int            frame_length = sdls_frame.hdr.pkt_length;
+    crypto_key_t  *target_keys[SDLS_MAX_KEY_UPDATES];
 
     if (key_if == NULL)
     {
@@ -315,7 +383,7 @@ int32_t Crypto_Key_update(uint8_t state)
             break;
     }
 #endif
-    // Update Key State
+    // Phase 1: Validate all requested key updates before mutating any key state or material
     for (x = 0; x < pdu_keys; x++)
     {
         if (packet.kblk[x].kid < MKID_MAX)
@@ -338,17 +406,26 @@ int32_t Crypto_Key_update(uint8_t state)
             return CRYPTO_LIB_ERR_KEY_ID_ERROR;
         }
 
+        for (y = 0; y < x; y++)
+        {
+            if (packet.kblk[y].kid == packet.kblk[x].kid)
+            {
+#ifdef PDU_DEBUG
+                printf(KRED "Error: Duplicate Key ID %u in key update PDU! \n" RESET, packet.kblk[x].kid);
+#endif
+                return CRYPTO_LIB_ERR_KEY_ID_ERROR;
+            }
+        }
+
         ekp = key_if->get_key(packet.kblk[x].kid);
         if (ekp == NULL)
         {
             return CRYPTO_LIB_ERR_KEY_ID_ERROR;
         }
 
-        if (ekp->key_state == (state - 1))
-        {
-            ekp->key_state = state;
-        }
-        else
+        if ((ekp->key_state != (state - 1)) ||
+            (((state == KEY_DEACTIVATED) || (state == KEY_DESTROYED)) &&
+             (crypto_key_is_bound_to_sa(packet.kblk[x].kid) == CRYPTO_TRUE)))
         {
             if (log_summary.rs > 0)
             {
@@ -366,6 +443,20 @@ int32_t Crypto_Key_update(uint8_t state)
 #endif
             return CRYPTO_LIB_ERR_KEY_STATE_TRANSITION_ERROR;
         }
+
+        target_keys[x] = ekp;
+    }
+
+    // Phase 2: Commit all validated key state transitions atomically
+    for (x = 0; x < pdu_keys; x++)
+    {
+        ekp = target_keys[x];
+        if (state == KEY_DESTROYED)
+        {
+            crypto_secure_zeroize(ekp->value, sizeof(ekp->value));
+            ekp->key_len = 0;
+        }
+        ekp->key_state = state;
     }
     return CRYPTO_LIB_SUCCESS;
 }
