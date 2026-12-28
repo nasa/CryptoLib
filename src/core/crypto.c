@@ -266,6 +266,14 @@ int32_t Crypto_increment(uint8_t *num, int length)
     return status;
 }
 
+#if (IV_SIZE >= MAX_IV_LEN) && (IV_SIZE >= ARSN_SIZE)
+#define CRYPTO_WINDOW_MAX_LEN IV_SIZE
+#elif (ARSN_SIZE >= MAX_IV_LEN)
+#define CRYPTO_WINDOW_MAX_LEN ARSN_SIZE
+#else
+#define CRYPTO_WINDOW_MAX_LEN MAX_IV_LEN
+#endif
+
 /**
  * @brief Function: Crypto_window
  * Determines if a value is within the expected positive window of values
@@ -279,10 +287,9 @@ int32_t Crypto_increment(uint8_t *num, int length)
  **/
 int32_t Crypto_window(uint8_t *actual, uint8_t *expected, int length, int window)
 {
-    int     status      = CRYPTO_LIB_ERROR;
-    int     return_code = 0;
-    int     result      = 0;
-    uint8_t temp[length];
+    int     status = CRYPTO_LIB_ERROR;
+    int     result = 0;
+    uint8_t temp[CRYPTO_WINDOW_MAX_LEN];
     int     i;
     int     j;
 
@@ -290,63 +297,56 @@ int32_t Crypto_window(uint8_t *actual, uint8_t *expected, int length, int window
     if (actual == NULL)
     {
 #ifdef DEBUG
-        printf("Crypto_Window expected ptr is NULL\n");
+        printf("Crypto_Window actual ptr is NULL\n");
 #endif
-        status      = CRYPTO_LIB_ERROR;
-        return_code = 1;
+        return CRYPTO_LIB_ERROR;
     }
     if (expected == NULL)
     {
 #ifdef DEBUG
         printf("Crypto_Window expected ptr is NULL\n");
 #endif
-        status      = CRYPTO_LIB_ERROR;
-        return_code = 1;
+        return CRYPTO_LIB_ERROR;
     }
-    // Check for special case where received value is all 0's and expected is all 0's (won't have -1 in sa!)
-    // Received ARSN is: 00000000, SA ARSN is: 00000000
-    // uint8_t zero_case = CRYPTO_TRUE;
-    // for (i = 0; i < length; i++)
-    // {
-    //     if (actual[i] != 0 || expected[i] != 0)
-    //     {
-    //         zero_case = CRYPTO_FALSE;
-    //     }
-    // }
-    // if (zero_case == CRYPTO_TRUE)
-    // {
-    //     status      = CRYPTO_LIB_SUCCESS;
-    //     return_code = 1;
-    // }
-    if (return_code != 1)
+    if (length <= 0 || length > CRYPTO_WINDOW_MAX_LEN)
     {
-        memcpy(temp, expected, length);
-        for (i = 0; i < window; i++)
-        {
-            // Recall - the stored IV or ARSN is the last valid one received, check against next expected
-            Crypto_increment(&temp[0], length);
+#ifdef DEBUG
+        printf("Crypto_Window invalid length: %d (max %d)\n", length, CRYPTO_WINDOW_MAX_LEN);
+#endif
+        return CRYPTO_LIB_ERR_BUFFER_SIZE;
+    }
+    if (window <= 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
+    memcpy(temp, expected, (size_t)length);
+    for (i = 0; i < window; i++)
+    {
+        // Recall - the stored IV or ARSN is the last valid one received, check against next expected
+        Crypto_increment(&temp[0], length);
 
 #ifdef DEBUG
-            printf("Checking Frame Against Incremented Window:\n");
-            Crypto_hexprint(temp, length);
+        printf("Checking Frame Against Incremented Window:\n");
+        Crypto_hexprint(temp, length);
 #endif
 
-            result = 0;
-            /* go from right (least significant) to left (most signifcant) */
-            for (j = length - 1; j >= 0; --j)
+        result = 0;
+        /* go from right (least significant) to left (most signifcant) */
+        for (j = length - 1; j >= 0; --j)
+        {
+            if (actual[j] == temp[j])
             {
-                if (actual[j] == temp[j])
-                {
-                    result++;
-                }
-            }
-            if (result == length)
-            {
-                status = CRYPTO_LIB_SUCCESS;
-                break;
+                result++;
             }
         }
+        if (result == length)
+        {
+            status = CRYPTO_LIB_SUCCESS;
+            break;
+        }
     }
+
     return status;
 }
 

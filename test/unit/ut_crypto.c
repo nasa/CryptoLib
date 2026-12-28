@@ -475,4 +475,70 @@ UTEST(CRYPTO_C, OTAR_0_140_142_FAIL_TEST)
     free(buffer_OTAR_b);
 }
 #endif // CRYPTO_EPROC
+
+/**
+ * @brief Unit Test: Crypto_window fixed buffer bounds and parameter validation
+ **/
+UTEST(CRYPTO_C, CRYPTO_WINDOW_BOUNDS_AND_VALIDATION)
+{
+    uint8_t expected[4] = {0x00, 0x00, 0x00, 0x01};
+    uint8_t actual[4]   = {0x00, 0x00, 0x00, 0x02};
+
+    // Valid in-window checks (+1 and +5 for window=5)
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_window(actual, expected, 4, 5));
+    actual[3] = 0x06;
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_window(actual, expected, 4, 5));
+
+    // Replay (+0) and outside window (+6 for window=5) must fail
+    actual[3] = 0x01;
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(actual, expected, 4, 5));
+    actual[3] = 0x07;
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(actual, expected, 4, 5));
+
+    // Counter rollover within window must succeed
+    uint8_t rollover_expected[2] = {0xFF, 0xFE};
+    uint8_t rollover_actual[2]   = {0x00, 0x01};
+    ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_window(rollover_actual, rollover_expected, 2, 5));
+
+    // Maximum valid length check
+    int max_valid_len = MAX_IV_LEN;
+    if (IV_SIZE > max_valid_len)
+    {
+        max_valid_len = IV_SIZE;
+    }
+    if (ARSN_SIZE > max_valid_len)
+    {
+        max_valid_len = ARSN_SIZE;
+    }
+    uint8_t max_expected[64];
+    uint8_t max_actual[64];
+    memset(max_expected, 0, sizeof(max_expected));
+    memset(max_actual, 0, sizeof(max_actual));
+    if (max_valid_len <= (int)sizeof(max_expected))
+    {
+        max_expected[max_valid_len - 1] = 0x10;
+        max_actual[max_valid_len - 1]   = 0x13;
+        ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_window(max_actual, max_expected, max_valid_len, 5));
+    }
+
+    // NULL pointers must fail closed
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(NULL, expected, 4, 5));
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(actual, NULL, 4, 5));
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(NULL, NULL, 4, 5));
+
+    // Non-positive lengths must fail closed without VLA UB
+    ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, Crypto_window(actual, expected, 0, 5));
+    ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, Crypto_window(actual, expected, -1, 5));
+    ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, Crypto_window(actual, expected, -1024, 5));
+
+    // Lengths exceeding fixed stack buffer bound must fail closed
+    ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, Crypto_window(max_actual, max_expected, max_valid_len + 1, 5));
+    ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, Crypto_window(max_actual, max_expected, 1024, 5));
+
+    // Non-positive window must fail closed
+    actual[3] = 0x02;
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(actual, expected, 4, 0));
+    ASSERT_EQ(CRYPTO_LIB_ERROR, Crypto_window(actual, expected, 4, -5));
+}
+
 UTEST_MAIN();
