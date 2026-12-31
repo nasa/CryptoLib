@@ -1246,4 +1246,13 @@ UTEST(EP_KEY_MGMT, TLV_KEY_VERIFY_TESTS)
     // free(tc_nist_processed_frame);
 }
 
+UTEST(EP_KEY_MGMT, OTAR_PDU_LEN_BOUNDS)
+{
+    sdls_frame.tlv_pdu.hdr.pdu_len = 65535;
+    ASSERT_EQ(CRYPTO_LIB_ERR_OTAR_BAD_TLV_LENGTH, Crypto_Key_OTAR());
+
+    sdls_frame.tlv_pdu.hdr.pdu_len = (TLV_DATA_SIZE + 1) * BYTE_LEN;
+    ASSERT_EQ(CRYPTO_LIB_ERR_OTAR_BAD_TLV_LENGTH, Crypto_Key_OTAR());
+}
+
 UTEST_MAIN();
