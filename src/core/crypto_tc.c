@@ -79,6 +79,12 @@ int32_t Crypto_TC_Get_SA_Service_Type(uint8_t *sa_service_type, SecurityAssociat
     return status;
 }
 
+// Authentication-only SAs with an acs use it, otherwise an AEAD ecs authenticates the frame (GMAC)
+static uint8_t Crypto_TC_SA_Uses_AEAD(const SecurityAssociation_t *sa_ptr)
+{
+    return (sa_ptr->est == 1 || sa_ptr->acs == CRYPTO_MAC_NONE) ? Crypto_Is_AEAD_Algorithm(sa_ptr->ecs) : CRYPTO_FALSE;
+}
+
 /**
  * @brief Function: Crypto_TC_Get_Ciper_Mode_TCA
  * Validates Cipher Mode
@@ -109,7 +115,7 @@ int32_t Crypto_TC_Get_Ciper_Mode_TCA(uint8_t sa_service_type, uint32_t *encrypti
         {
             *encryption_cipher = CRYPTO_CIPHER_NONE;
         }
-        *ecs_is_aead_algorithm = Crypto_Is_AEAD_Algorithm(*encryption_cipher);
+        *ecs_is_aead_algorithm = Crypto_TC_SA_Uses_AEAD(sa_ptr);
     }
 
     if (*ecs_is_aead_algorithm == CRYPTO_FALSE && sa_service_type == SA_AUTHENTICATED_ENCRYPTION)
@@ -401,7 +407,7 @@ int32_t Crypto_TC_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_ptr
 
     /* Get Key */
 
-    if (sa_ptr->est == 1)
+    if (sa_ptr->est == 1 || ecs_is_aead_algorithm == CRYPTO_TRUE)
     {
         if (crypto_config_global.key_type != KEY_TYPE_KMC)
         {
@@ -1761,7 +1767,7 @@ int32_t Crypto_TC_Get_Keys(crypto_key_t **ekp, crypto_key_t **akp, SecurityAssoc
         *akp = key_if->get_key(sa_ptr->akid);
     }
 
-    if (sa_ptr->est == 1)
+    if (sa_ptr->est == 1 || Crypto_TC_SA_Uses_AEAD(sa_ptr) == CRYPTO_TRUE)
     {
         if (crypto_config_global.key_type != KEY_TYPE_KMC)
         {
@@ -1908,7 +1914,7 @@ void Crypto_TC_Get_Ciper_Mode_TCP(uint8_t sa_service_type, uint32_t *encryption_
     if (sa_service_type != SA_PLAINTEXT)
     {
         *encryption_cipher     = sa_ptr->ecs;
-        *ecs_is_aead_algorithm = Crypto_Is_AEAD_Algorithm(*encryption_cipher);
+        *ecs_is_aead_algorithm = Crypto_TC_SA_Uses_AEAD(sa_ptr);
     }
 }
 
