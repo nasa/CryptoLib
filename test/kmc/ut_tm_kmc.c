@@ -42,13 +42,13 @@ void reload_db(void)
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/sadb_mariadb_sql/empty_sadb_tm.sql");
+           "../src/sa/sadb_mariadb_sql/empty_sadb_tm.sql");
     printf("first call done\n");
     system("mysql --host=localhost -u cryptosvc --skip-ssl-verify-server-cert "
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt  "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/test_sadb_mariadb_sql/create_sadb_ivv_tm_unit_tests.sql");
+           "../src/sa/test_sadb_mariadb_sql/create_sadb_ivv_tm_unit_tests.sql");
 }
 
 /**
@@ -426,7 +426,7 @@ UTEST(TM_APPLY_KMC, AES_CBC_256_ENCRYPT_2B_PADDING)
     test_frame_length  = convert_hexstring_to_byte_array(test_tm_h, test_tm_b);
 
     // Apply security (encrypt)
-    status = Crypto_TM_ApplySecurity((uint8_t *)test_tm_b, test_frame_length);
+    status = Crypto_TM_ApplySecurity_WithCapacity((uint8_t *)test_tm_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_tm_b);
@@ -535,7 +535,7 @@ UTEST(TM_APPLY_KMC, AES_CBC_256_ENCRYPT_16B_PADDING)
     test_frame_length  = convert_hexstring_to_byte_array(test_tm_h, test_tm_b);
 
     // Apply security (encrypt)
-    status = Crypto_TM_ApplySecurity((uint8_t *)test_tm_b, test_frame_length);
+    status = Crypto_TM_ApplySecurity_WithCapacity((uint8_t *)test_tm_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_tm_b);
@@ -670,7 +670,7 @@ UTEST(TM_APPLY_KMC, AES_CBC_256_ENCRYPT_DCS_TEST)
     test_frame_length  = convert_hexstring_to_byte_array(test_tm_h, test_tm_b);
 
     // Apply security (encrypt)
-    status = Crypto_TM_ApplySecurity((uint8_t *)test_tm_b, test_frame_length);
+    status = Crypto_TM_ApplySecurity_WithCapacity((uint8_t *)test_tm_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_tm_b);
@@ -879,7 +879,7 @@ UTEST(TM_APPLY_KMC, AES_CBC_256_ENCRYPT_TOO_SMALL_BUFFER)
     test_frame_length  = convert_hexstring_to_byte_array(test_tm_h, test_tm_b);
 
     // Apply security (encrypt)
-    status = Crypto_TM_ApplySecurity((uint8_t *)test_tm_b, test_frame_length);
+    status = Crypto_TM_ApplySecurity_WithCapacity((uint8_t *)test_tm_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_ERR_BUFFER_SIZE, status);
 
     free(test_tm_b);

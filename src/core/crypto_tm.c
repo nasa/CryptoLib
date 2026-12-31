@@ -849,10 +849,6 @@ int32_t Crypto_TM_Do_Encrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
 
         *idx_p = idx;
     }
-    if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
     return status;
 }
 
@@ -910,23 +906,34 @@ void Crypto_TM_ApplySecurity_Debug_Print(uint16_t idx, uint16_t pdu_len, Securit
  **/
 int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
 {
-    int32_t                status  = CRYPTO_LIB_SUCCESS;
-    int                    mac_loc = 0;
-    uint8_t                aad[1786];
-    uint16_t               aad_len         = 0;
-    int                    i               = 0;
-    uint16_t               data_loc        = 0;
-    uint16_t               idx             = 0;
-    uint8_t                sa_service_type = -1;
-    uint16_t               pdu_len         = -1;
-    uint32_t               pkcs_padding    = 0;
-    uint16_t               new_fecf        = 0x0000;
-    uint8_t                ecs_is_aead_algorithm;
-    SecurityAssociation_t *sa_ptr      = NULL;
-    uint8_t                tfvn        = 0;
-    uint16_t               scid        = 0;
-    uint16_t               vcid        = 0;
-    uint16_t               cbc_padding = 0;
+    return Crypto_TM_ApplySecurity_WithCapacity(pTfBuffer, len_ingest, len_ingest);
+}
+
+int32_t Crypto_TM_ApplySecurity_WithCapacity(uint8_t *pTfBuffer, uint16_t len_ingest, uint16_t buffer_capacity)
+{
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
+    int32_t                       status  = CRYPTO_LIB_SUCCESS;
+    int                           mac_loc = 0;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len                 = 0;
+    int                           i                       = 0;
+    uint16_t                      data_loc                = 0;
+    uint16_t                      idx                     = 0;
+    uint8_t                       sa_service_type         = -1;
+    uint16_t                      pdu_len                 = -1;
+    uint32_t                      pkcs_padding            = 0;
+    uint16_t                      new_fecf                = 0x0000;
+    uint8_t                       ecs_is_aead_algorithm   = 0;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
+    uint8_t                       tfvn                    = 0;
+    uint16_t                      scid                    = 0;
+    uint16_t                      vcid                    = 0;
+    uint16_t                      cbc_padding             = 0;
 
     // Prevent set but not used error
     cbc_padding = cbc_padding;
@@ -937,7 +944,7 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         return status;
     }
 
-    if (len_ingest < TM_FRAME_PRIMARYHEADER_SIZE)
+    if (len_ingest < TM_MIN_SIZE)
     {
         status = CRYPTO_LIB_ERR_TM_FRAME_TOO_SHORT;
         mc_if->mc_log(status);
@@ -985,10 +992,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         // currently only null IV/ARSN with KMCCRYPTO
         status = CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1002,10 +1005,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         printf(KRED "Error: No managed parameters found!\n" RESET);
 #endif
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1013,10 +1012,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
     {
         status = CRYPTO_LIB_ERR_TM_FL_GT_MAX_FRAME_SIZE;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1025,10 +1020,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
     {
         status = CRYPTO_LIB_ERR_TM_FL_LT_MAX_FRAME_SIZE;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
     else if ((sa_ptr->ecs == CRYPTO_CIPHER_AES256_CBC) || (sa_ptr->ecs == CRYPTO_CIPHER_AES256_CBC_MAC))
@@ -1041,20 +1032,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         {
             status = CRYPTO_LIB_ERR_TM_FL_LT_MAX_FRAME_SIZE;
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
-            return status;
-        }
-
-        status = Crypto_check_buffer_size(pTfBuffer, tm_current_managed_parameters_struct.max_frame_size);
-        if (status != CRYPTO_LIB_SUCCESS)
-        {
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
     }
@@ -1152,10 +1129,26 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
         return status;
     }
 
+    status = Crypto_check_buffer_capacity(buffer_capacity, tm_current_managed_parameters_struct.max_frame_size);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return status;
+    }
+
     /**
      * Begin Security Header Fields
      * Reference CCSDS SDLP 3550b1 4.1.1.1.3
      **/
+
+    /* Bound the complete layout before writing any security fields. */
+    uint32_t layout_end =
+        (uint32_t)idx + SPI_LEN + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len;
+    if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF)
+        layout_end += OCF_SIZE;
+    if (tm_current_managed_parameters_struct.has_fecf == TM_HAS_FECF)
+        layout_end += FECF_SIZE;
+    if (layout_end > len_ingest || layout_end > buffer_capacity)
+        return CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
 
     // Set SPI
     pTfBuffer[idx] = (uint8_t)(sa_ptr->spi >> 8);
@@ -1210,10 +1203,6 @@ int32_t Crypto_TM_ApplySecurity(uint8_t *pTfBuffer, uint16_t len_ingest)
     {
         status = CRYPTO_LIB_ERR_TM_APPLY_PADDING;
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
     }
 
@@ -1848,11 +1837,13 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
     if (status != CRYPTO_LIB_SUCCESS)
     {
         free(p_new_dec_frame);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status;
+    }
+
+    if (sa_ptr->shplf_len > 0 && pp_processed_frame->tm_sec_header.pad > pdu_len)
+    {
+        free(p_new_dec_frame);
+        return CRYPTO_LIB_ERR_PARSED_PADDING;
     }
 
     // Now that MAC has been verified, check IV & ARSN if applicable
@@ -1861,10 +1852,6 @@ int32_t Crypto_TM_Do_Decrypt(uint8_t sa_service_type, SecurityAssociation_t *sa_
     {
         free(p_new_dec_frame);
         mc_if->mc_log(status);
-        if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-        {
-            free(sa_ptr);
-        }
         return status; // Cryptography IF call failed, return.
     }
 
@@ -2023,23 +2010,29 @@ void Crypto_TM_Process_Debug_Print(uint16_t byte_idx, uint16_t pdu_len, Security
 int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *pp_processed_frame,
                                   uint16_t *p_decrypted_length)
 {
+    int lock_status CRYPTO_FRAME_GUARD = Crypto_Frame_Lock();
+    if (lock_status != 0)
+    {
+        return CRYPTO_LIB_ERROR;
+    }
+
     // Local Variables
-    int32_t                status = CRYPTO_LIB_SUCCESS;
-    uint8_t                aad[1786];
-    uint16_t               aad_len  = 0;
-    uint16_t               byte_idx = 0;
-    uint8_t                ecs_is_aead_algorithm;
-    uint32_t               encryption_cipher = 0;
-    uint8_t                iv_loc            = 0;
-    int                    mac_loc           = 0;
-    uint16_t               pdu_len           = 1;
-    uint8_t               *p_new_dec_frame   = NULL;
-    SecurityAssociation_t *sa_ptr            = NULL;
-    uint8_t                sa_service_type   = -1;
-    uint8_t                secondary_hdr_len = 0;
-    uint16_t               spi               = -1;
-    crypto_key_t          *ekp               = NULL;
-    crypto_key_t          *akp               = NULL;
+    int32_t                       status = CRYPTO_LIB_SUCCESS;
+    uint8_t                       aad[1786];
+    uint16_t                      aad_len                 = 0;
+    uint16_t                      byte_idx                = 0;
+    uint8_t                       ecs_is_aead_algorithm   = CRYPTO_FALSE;
+    uint32_t                      encryption_cipher       = 0;
+    uint8_t                       iv_loc                  = 0;
+    int                           mac_loc                 = 0;
+    uint16_t                      pdu_len                 = 1;
+    uint8_t                      *p_new_dec_frame         = NULL;
+    SecurityAssociation_t *sa_ptr CRYPTO_MARIADB_SA_GUARD = NULL;
+    uint8_t                       sa_service_type         = -1;
+    uint8_t                       secondary_hdr_len       = 0;
+    uint16_t                      spi                     = -1;
+    crypto_key_t                 *ekp                     = NULL;
+    crypto_key_t                 *akp                     = NULL;
 
     if (len_ingest < TM_FRAME_PRIMARYHEADER_SIZE)
     {
@@ -2094,10 +2087,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
             // currently only null IV/ARSN with KMCCRYPTO
             status = CRYPTO_LIB_ERR_INVALID_SA_CONFIGURATION;
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
 
@@ -2157,10 +2146,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         {
             status = CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
 
@@ -2169,12 +2154,18 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         {
             status = CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
+
+        /* byte_idx is past SPI; bound remaining fields before parsing. */
+        uint32_t layout_end =
+            (uint32_t)byte_idx + sa_ptr->shivf_len + sa_ptr->shsnf_len + sa_ptr->shplf_len + sa_ptr->stmacf_len;
+        if (tm_current_managed_parameters_struct.has_ocf == TM_HAS_OCF)
+            layout_end += OCF_SIZE;
+        if (tm_current_managed_parameters_struct.has_fecf == TM_HAS_FECF)
+            layout_end += FECF_SIZE;
+        if (layout_end > len_ingest || layout_end > tm_current_managed_parameters_struct.max_frame_size)
+            return CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
 
         // Parse & Check FECF, if present, and update fecf length
         status = Crypto_TM_FECF_Validate(p_ingest, len_ingest, sa_ptr);
@@ -2182,23 +2173,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
 
     if (status == CRYPTO_LIB_SUCCESS)
     {
-        // Accio buffer
-        p_new_dec_frame = (uint8_t *)calloc(1, (len_ingest) * sizeof(uint8_t));
-        if (!p_new_dec_frame)
-        {
-#ifdef DEBUG
-            printf(KRED "Error: Calloc for decrypted output buffer failed! \n" RESET);
-#endif
-            status = CRYPTO_LIB_ERROR;
-        }
-    }
-
-    if (status == CRYPTO_LIB_SUCCESS)
-    {
-        // Copy over TM Primary Header (6 bytes),Secondary (if present)
-        // If present, the TF Secondary Header will follow the TF PriHdr
-        memcpy(p_new_dec_frame, &p_ingest[0], 6 + secondary_hdr_len);
-
         // Byte_idx is still set to just past the SPI
         // If IV is present, note location
         if (sa_ptr->iv_len > 0)
@@ -2230,6 +2204,7 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
             return status;
         }
 
+        pp_processed_frame->tm_sec_header.pad = 0;
         for (int i = 0; i < sa_ptr->shplf_len; i++)
         {
             pp_processed_frame->tm_sec_header.pad =
@@ -2243,11 +2218,6 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
 #endif
             status = CRYPTO_LIB_ERR_PARSED_PADDING;
             mc_if->mc_log(status);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
-            free(p_new_dec_frame);
             return status;
         }
         byte_idx += sa_ptr->shplf_len;
@@ -2272,27 +2242,15 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
         {
             status = CRYPTO_LIB_ERR_TM_FRAME_LENGTH_UNDERFLOW;
             mc_if->mc_log(status);
-            free(p_new_dec_frame);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
 
         Crypto_TM_Process_Debug_Print(byte_idx, pdu_len, sa_ptr);
 
-        Crypto_Set_FSR(p_ingest, byte_idx, pdu_len, sa_ptr);
-
         // Get Key
         status = Crypto_TM_Get_Keys(&ekp, &akp, sa_ptr);
         if (status != CRYPTO_LIB_SUCCESS)
         {
-            free(p_new_dec_frame);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return status;
         }
     }
@@ -2304,30 +2262,33 @@ int32_t Crypto_TM_ProcessSecurity(uint8_t *p_ingest, uint16_t len_ingest, TM_t *
          **/
 
         // Parse MAC, prepare AAD
-        Crypto_TM_Parse_Mac_Prep_AAD(sa_service_type, p_ingest, mac_loc, sa_ptr, &aad_len, byte_idx, aad);
+        status = Crypto_TM_Parse_Mac_Prep_AAD(sa_service_type, p_ingest, mac_loc, sa_ptr, &aad_len, byte_idx, aad);
+        if (status != CRYPTO_LIB_SUCCESS)
+        {
+            return status;
+        }
 
         if (sa_ptr->sa_state != SA_OPERATIONAL)
         {
 #ifdef DEBUG
             printf(KRED "Error: SA Not Operational \n" RESET);
 #endif
-            free(p_new_dec_frame);
-            if (crypto_config_global.sa_type == SA_TYPE_MARIADB)
-            {
-                free(sa_ptr);
-            }
             return CRYPTO_LIB_ERR_SA_NOT_OPERATIONAL;
         }
 
+        p_new_dec_frame = calloc(1, len_ingest);
+        if (p_new_dec_frame == NULL)
+        {
+            return CRYPTO_LIB_ERROR;
+        }
+        memcpy(p_new_dec_frame, p_ingest, TM_FRAME_PRIMARYHEADER_SIZE + secondary_hdr_len);
+
+        // Crypto_TM_Do_Decrypt owns the temporary buffer.
         status = Crypto_TM_Do_Decrypt(sa_service_type, sa_ptr, ecs_is_aead_algorithm, byte_idx, p_new_dec_frame,
                                       pdu_len, p_ingest, ekp, akp, iv_loc, mac_loc, aad_len, aad, pp_processed_frame,
                                       p_decrypted_length);
     }
 
-    if (status == CRYPTO_LIB_SUCCESS && crypto_config_global.sa_type == SA_TYPE_MARIADB)
-    {
-        free(sa_ptr);
-    }
     return status;
 }
 

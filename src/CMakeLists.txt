@@ -43,6 +43,14 @@ else()
     list(APPEND LIB_SRC_FILES ${KMC_FILES})
 endif()
 
+if(CRYPTO_OPENSSL)
+    find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+    aux_source_directory(crypto/openssl OPENSSL_FILES)
+else()
+    aux_source_directory(crypto/openssl_stub OPENSSL_FILES)
+endif()
+list(APPEND LIB_SRC_FILES ${OPENSSL_FILES})
+
 if(CRYPTO_WOLFSSL)
     aux_source_directory(crypto/wolfssl WOLFSSL_FILES)
     list(APPEND LIB_SRC_FILES ${WOLFSSL_FILES})
@@ -75,6 +83,13 @@ else()
     aux_source_directory(key/kmc_stub KEY_KMC_FILES)
     list(APPEND LIB_SRC_FILES ${KEY_KMC_FILES})
 endif()
+
+if(KEY_FILE)
+    aux_source_directory(key/file KEY_FILE_FILES)
+else()
+    aux_source_directory(key/file_stub KEY_FILE_FILES)
+endif()
+list(APPEND LIB_SRC_FILES ${KEY_FILE_FILES})
 
 if(MC_CUSTOM)
     # Assumes CryptoLib is a Git submodule to project and custom directories and definitions exist at top level
@@ -137,8 +152,17 @@ else()
     target_include_directories(crypto PUBLIC ../include)
 endif()
 
+if(MULTITHREADED)
+    target_compile_definitions(crypto PRIVATE CRYPTO_MULTITHREADED)
+    target_link_libraries(crypto Threads::Threads)
+endif()
+
 if(CRYPTO_LIBGCRYPT)
     target_link_libraries(crypto gcrypt)
+endif()
+
+if(CRYPTO_OPENSSL)
+    target_link_libraries(crypto OpenSSL::Crypto)
 endif()
 
 if(CRYPTO_KMC)
@@ -146,7 +170,23 @@ if(CRYPTO_KMC)
 endif()
 
 if(CRYPTO_WOLFSSL)
-    target_link_libraries(crypto wolfssl)
+    set(WOLFSSL_ROOT "" CACHE PATH "wolfSSL installation prefix")
+    find_path(WOLFSSL_INCLUDE_DIR NAMES wolfssl/ssl.h
+              HINTS ${WOLFSSL_ROOT} ENV WOLFSSL_ROOT
+              PATH_SUFFIXES include)
+    find_library(WOLFSSL_LIBRARY NAMES wolfssl
+                 HINTS ${WOLFSSL_ROOT} ENV WOLFSSL_ROOT
+                 PATH_SUFFIXES lib lib64 lib/${CMAKE_LIBRARY_ARCHITECTURE})
+    if(NOT WOLFSSL_INCLUDE_DIR OR NOT WOLFSSL_LIBRARY)
+        message(FATAL_ERROR
+            "CRYPTO_WOLFSSL requires wolfSSL development headers and library. "
+            "Install wolfSSL or set WOLFSSL_ROOT to its installation prefix "
+            "(or set WOLFSSL_INCLUDE_DIR and WOLFSSL_LIBRARY explicitly).")
+    endif()
+    message(STATUS "wolfSSL headers: ${WOLFSSL_INCLUDE_DIR}")
+    message(STATUS "wolfSSL library: ${WOLFSSL_LIBRARY}")
+    target_include_directories(crypto SYSTEM PUBLIC ${WOLFSSL_INCLUDE_DIR})
+    target_link_libraries(crypto ${WOLFSSL_LIBRARY})
 endif()
 
 if(SA_MARIADB)

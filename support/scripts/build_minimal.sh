@@ -11,4 +11,7 @@ source $SCRIPT_DIR/env.sh
 
 rm $BASE_DIR/CMakeCache.txt
 
-cmake $BASE_DIR && make && make test
+mkdir $BASE_DIR/build
+cd $BASE_DIR/build
+
+cmake $BASE_DIR && make

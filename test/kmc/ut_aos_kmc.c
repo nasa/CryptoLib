@@ -41,13 +41,13 @@ void reload_db(void)
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/sadb_mariadb_sql/empty_sadb_aos.sql");
+           "../src/sa/sadb_mariadb_sql/empty_sadb_aos.sql");
     printf("first call done\n");
     system("mysql --host=localhost -u cryptosvc --skip-ssl-verify-server-cert "
            "--ssl-ca=/home/jstar/Desktop/DCS/local-crypto/ammos-ca-bundle.crt  "
            "--ssl-cert=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-leaf-cert.pem "
            "--ssl-key=/home/jstar/Desktop/DCS/local-crypto/tls/ammos-server-key.pem < "
-           "src/sa/test_sadb_mariadb_sql/create_sadb_ivv_aos_unit_tests.sql");
+           "../src/sa/test_sadb_mariadb_sql/create_sadb_ivv_aos_unit_tests.sql");
 }
 
 /**
@@ -692,7 +692,7 @@ UTEST(AOS_APPLY_KMC, AES_CBC_256_ENCRYPT_2B_PADDING)
     test_frame_length   = convert_hexstring_to_byte_array(test_aos_h, test_aos_b);
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);
@@ -801,7 +801,7 @@ UTEST(AOS_APPLY_KMC, AES_CBC_256_ENCRYPT_16B_PADDING)
     test_frame_length   = convert_hexstring_to_byte_array(test_aos_h, test_aos_b);
 
     // Apply security (encrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     free(test_aos_b);
@@ -1389,7 +1389,7 @@ UTEST(AOS_APPLY_KMC, AES_CBC_256_ENCRYPT_10B)
     test_frame_length   = convert_hexstring_to_byte_array(test_aos_h, test_aos_b);
 
     // Process security (decrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     printf("len = %d\n", test_frame_length);
@@ -1475,7 +1475,7 @@ UTEST(AOS_APPLY_KMC, AES_CBC_256_ENCRYPT_12B)
     test_frame_length   = convert_hexstring_to_byte_array(test_aos_h, test_aos_b);
 
     // Process security (decrypt)
-    status = Crypto_AOS_ApplySecurity((uint8_t *)test_aos_b, test_frame_length);
+    status = Crypto_AOS_ApplySecurity_WithCapacity((uint8_t *)test_aos_b, test_frame_length, dest_len);
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, status);
 
     printf("len = %d\n", test_frame_length);

@@ -23,6 +23,10 @@
 #include "crypto.h"
 #include "crypto_events.h"
 
+#ifndef CRYPTOGRAPHY_TYPE_LOCAL
+#define CRYPTOGRAPHY_TYPE_LOCAL CRYPTOGRAPHY_TYPE_LIBGCRYPT
+#endif
+
 /**
  * CCSDS Compliance Reference:
  * This file implements security configuration functions compliant with:
@@ -99,7 +103,7 @@ int32_t crypto_free_config_structs(void);
 int32_t Crypto_SC_Init(void)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LOCAL,
                             IV_INTERNAL);
     Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_NO_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
                      TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_TRUE, 0x3F,
@@ -194,7 +198,7 @@ int32_t Crypto_SC_Init(void)
 int32_t Crypto_Init_TC_Unit_Test(void)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LOCAL,
                             IV_INTERNAL);
     Crypto_Config_TC(CRYPTO_TC_CREATE_FECF_TRUE, TC_PROCESS_SDLS_PDUS_TRUE, TC_HAS_PUS_HDR, TC_IGNORE_ANTI_REPLAY_FALSE,
                      TC_IGNORE_SA_STATE_FALSE, TC_UNIQUE_SA_PER_MAP_ID_FALSE, TC_CHECK_FECF_TRUE, 0x3F,
@@ -220,7 +224,7 @@ int32_t Crypto_Init_TC_Unit_Test(void)
 int32_t Crypto_Init_TM_Unit_Test(void)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LOCAL,
                             IV_INTERNAL);
     Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_FALSE, TM_CHECK_FECF_TRUE, 0x3F,
                      SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
@@ -248,7 +252,7 @@ int32_t Crypto_Init_TM_Unit_Test(void)
 int32_t Crypto_Init_AOS_Unit_Test(void)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LIBGCRYPT,
+    Crypto_Config_CryptoLib(KEY_TYPE_INTERNAL, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY, CRYPTOGRAPHY_TYPE_LOCAL,
                             IV_INTERNAL);
     Crypto_Config_AOS(CRYPTO_AOS_CREATE_FECF_TRUE, AOS_IGNORE_ANTI_REPLAY_FALSE, AOS_CHECK_FECF_TRUE, 0x3F,
                       SA_INCREMENT_NONTRANSMITTED_IV_TRUE);
@@ -331,6 +335,14 @@ int32_t Crypto_Init(void)
         else if (crypto_config_global.key_type == KEY_TYPE_INTERNAL)
         {
             key_if = get_key_interface_internal();
+            if (key_if == NULL)
+            {
+                return CRYPTO_LIB_ERROR;
+            }
+        }
+        else if (crypto_config_global.key_type == KEY_TYPE_FILE)
+        {
+            key_if = get_key_interface_file();
             if (key_if == NULL)
             {
                 return CRYPTO_LIB_ERROR;
@@ -447,6 +459,10 @@ int32_t Crypto_Init(void)
         else if (crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_WOLFSSL)
         {
             cryptography_if = get_cryptography_interface_wolfssl();
+        }
+        else if (crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_OPENSSL)
+        {
+            cryptography_if = get_cryptography_interface_openssl();
         }
         else if (crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_CUSTOM)
         {
@@ -961,6 +977,11 @@ int32_t Crypto_Config_Add_AOS_Gvcid_Managed_Parameters(AOSGvcidManagedParameters
     else if (gvcid_managed_parameters_struct.max_frame_size < AOS_BASE_PRIMARYHEADER_SIZE + SPI_LEN)
     {
         status = CRYPTO_LIB_ERR_AOS_MAN_PARAM_FL_TOO_SHORT;
+    }
+    else if (gvcid_managed_parameters_struct.aos_has_iz == AOS_HAS_IZ &&
+             gvcid_managed_parameters_struct.aos_iz_len > MAX_IZ_LEN)
+    {
+        status = CRYPTO_LIB_ERR_INVALID_AOS_IZ_LENGTH;
     }
     else
     {

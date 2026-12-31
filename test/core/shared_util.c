@@ -21,6 +21,38 @@
 // temp debug, remove later.
 #include <string.h>
 
+#ifdef CRYPTO_TEST_WORK_DIR
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int crypto_test_enter_work_directory(void)
+{
+    int directory = open(CRYPTO_TEST_WORK_DIR, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (directory < 0)
+    {
+        perror(CRYPTO_TEST_WORK_DIR);
+        return -1;
+    }
+
+    struct stat info;
+    if (fstat(directory, &info) != 0 || info.st_uid != geteuid() || (info.st_mode & (S_IRWXG | S_IRWXO)))
+    {
+        fprintf(stderr, "Expected a private test working directory at %s\n", CRYPTO_TEST_WORK_DIR);
+        close(directory);
+        return -1;
+    }
+
+    int status = fchdir(directory);
+    if (status != 0)
+    {
+        perror(CRYPTO_TEST_WORK_DIR);
+    }
+    close(directory);
+    return status;
+}
+#endif
+
 /**
  * @brief Function:  c_read_file
  * Reads a file from disk into a char * buffer.

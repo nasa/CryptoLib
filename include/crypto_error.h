@@ -75,6 +75,7 @@
 #define CRYPTOGRAPHY_KMC_CONFIG_ERROR                              530
 #define CRYPTOGRAPHY_KMC_ALGORITHM_ERROR                           531
 #define CRYPTOGRAPHY_KMC_UNKNOWN                                   532
+#define CRYPTOGRAPHY_KMC_HTTP_TIMEOUT                              533
 
 #define CAM_CONFIG_NOT_SUPPORTED_ERROR                      600
 #define CAM_INVALID_COOKIE_FILE_CONFIGURATION_NULL          601
@@ -192,14 +193,18 @@
 #define CRYPTO_LIB_ERR_TC_FRAME_TOO_SHORT                                   (-101)
 #define CRYPTO_LIB_ERR_TC_AUTH_MASK_INVALID                                 (-102)
 
-#define CRYPTO_CORE_ERROR_CODES_MAX -102
+#define CRYPTO_LIB_ERR_KEY_FILE_CONFIG (-103)
+#define CRYPTO_LIB_ERR_KEY_FILE_IO     (-104)
+#define CRYPTO_LIB_ERR_KEY_FILE_FORMAT (-105)
+
+#define CRYPTO_CORE_ERROR_CODES_MAX -105
 
 // Define codes for returning MDB Strings, and determining error based on strings
 #define CAM_ERROR_CODES     600
 #define CAM_ERROR_CODES_MAX 610
 
 #define KMC_ERROR_CODES     500
-#define KMC_ERROR_CODES_MAX 532
+#define KMC_ERROR_CODES_MAX 533
 
 #define CRYPTO_INTERFACE_ERROR_CODES     400
 #define CRYPTO_INTERFACE_ERROR_CODES_MAX 402

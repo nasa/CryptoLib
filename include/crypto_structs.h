@@ -367,7 +367,7 @@ typedef struct
     uint16_t spi;             // Security Parameter Index
     uint8_t  iv[IV_SIZE];     // Initialization Vector for encryption
     uint8_t  iv_field_len;
-    uint8_t  sn[SN_SIZE]; // Sequence Number for anti-replay
+    uint8_t  sn[ARSN_SIZE]; // Sequence Number for anti-replay
     uint8_t  sn_field_len;
     uint8_t  pad[PAD_SIZE]; // Count of the used fill Bytes
     uint8_t  pad_field_len;

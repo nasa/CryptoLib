@@ -263,6 +263,9 @@
 ** SAVE FILE NAME/LOCATION
 */
 #define CRYPTO_SA_SAVE "sa_save_file.bin"
+#ifndef CRYPTO_SA_SAVE_DIRECTORY
+#define CRYPTO_SA_SAVE_DIRECTORY "."
+#endif
 
 /*
 ** TC_BLOCK_SIZE

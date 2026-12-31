@@ -37,7 +37,8 @@ typedef enum
     KEY_TYPE_UNINITIALIZED = 0,
     KEY_TYPE_CUSTOM,
     KEY_TYPE_INTERNAL,
-    KEY_TYPE_KMC
+    KEY_TYPE_KMC,
+    KEY_TYPE_FILE
 } KeyType;
 typedef enum
 {
@@ -59,7 +60,8 @@ typedef enum
     CRYPTOGRAPHY_TYPE_LIBGCRYPT,
     CRYPTOGRAPHY_TYPE_KMCCRYPTO,
     CRYPTOGRAPHY_TYPE_WOLFSSL,
-    CRYPTOGRAPHY_TYPE_CUSTOM
+    CRYPTOGRAPHY_TYPE_CUSTOM,
+    CRYPTOGRAPHY_TYPE_OPENSSL
 } CryptographyType;
 
 /***************************************

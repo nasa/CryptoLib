@@ -13,7 +13,11 @@
  */
 
 #include "crypto.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdlib.h>
 
 // Security Association Initialization Functions
@@ -70,53 +74,59 @@ SaInterface get_sa_interface_inmemory(void)
     return &sa_if_struct;
 }
 
-/**
- * @brief Function: sa_load_file
- * Loads saved sa_file
- **/
+static int sa_open_save_directory(void)
+{
+    int directory = open(CRYPTO_SA_SAVE_DIRECTORY, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (directory < 0)
+    {
+        return -1;
+    }
+
+    struct stat info;
+    if (fstat(directory, &info) != 0 || info.st_uid != geteuid() || (info.st_mode & (S_IWGRP | S_IWOTH)))
+    {
+        close(directory);
+        return -1;
+    }
+    return directory;
+}
+
+static int sa_is_owned_regular_file(const struct stat *info)
+{
+    return S_ISREG(info->st_mode) && info->st_uid == geteuid() && info->st_nlink == 1 &&
+           !(info->st_mode & (S_IWGRP | S_IWOTH));
+}
+
 int32_t sa_load_file(void)
 {
-    FILE   *sa_save_file;
-    int32_t status       = CRYPTO_LIB_SUCCESS;
-    int     success_flag = 0;
-
-    sa_save_file = fopen(CRYPTO_SA_SAVE, "rb+"); // Should this be rb instead of wb+
-
-    if (sa_save_file == NULL)
+    int directory = sa_open_save_directory();
+    if (directory < 0)
     {
-#ifdef SA_DEBUG
-        printf("Unable to open sa_save_file!\n");
-#endif
-        status = CRYPTO_LIB_ERR_FAIL_SA_LOAD;
+        return CRYPTO_LIB_ERR_FAIL_SA_LOAD;
     }
-    else
+    int fd = openat(directory, CRYPTO_SA_SAVE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    close(directory);
+    if (fd < 0)
     {
-#ifdef SA_DEBUG
-        printf("Opened sa_save_file successfully!\n");
-#endif
-    }
-    if (status == CRYPTO_LIB_SUCCESS)
-    {
-        success_flag = fread(&sa[0], SA_SIZE, NUM_SA, sa_save_file);
-        if (success_flag)
-        {
-            status = CRYPTO_LIB_SUCCESS;
-#ifdef SA_DEBUG
-            printf("SA Load Successfull!\n");
-#endif
-        }
-        else
-        {
-            status = CRYPTO_LIB_ERR_FAIL_SA_LOAD;
-#ifdef SA_DEBUG
-            printf("SA Load Failure!\n");
-#endif
-        }
+        return CRYPTO_LIB_ERR_FAIL_SA_LOAD;
     }
 
-    if (sa_save_file != NULL)
-        fclose(sa_save_file);
-    return status;
+    struct stat info;
+    if (fstat(fd, &info) != 0 || !sa_is_owned_regular_file(&info) || info.st_size != (off_t)sizeof(sa))
+    {
+        close(fd);
+        return CRYPTO_LIB_ERR_FAIL_SA_LOAD;
+    }
+
+    FILE *file = fdopen(fd, "rb");
+    if (file == NULL)
+    {
+        close(fd);
+        return CRYPTO_LIB_ERR_FAIL_SA_LOAD;
+    }
+    size_t records = fread(sa, SA_SIZE, NUM_SA, file);
+    int    closed  = fclose(file);
+    return records == NUM_SA && closed == 0 ? CRYPTO_LIB_SUCCESS : CRYPTO_LIB_ERR_FAIL_SA_LOAD;
 }
 
 /**
@@ -182,45 +192,64 @@ int32_t update_sa_from_ptr(SecurityAssociation_t *sa_ptr)
  **/
 int32_t sa_perform_save(SecurityAssociation_t *sa_ptr)
 {
-    int32_t status = CRYPTO_LIB_SUCCESS;
-    FILE   *sa_save_file;
-    int     success_flag = 0;
-
-    status = update_sa_from_ptr(sa_ptr);
+    int32_t status = update_sa_from_ptr(sa_ptr);
     if (status != CRYPTO_LIB_SUCCESS)
     {
         return status;
     }
 
-    sa_save_file = fopen(CRYPTO_SA_SAVE, "wb");
-
-    if (sa_save_file == NULL)
+    int directory = sa_open_save_directory();
+    if (directory < 0)
     {
-        status = CRYPTO_LIB_ERR_FAIL_SA_SAVE;
+        return CRYPTO_LIB_ERR_FAIL_SA_SAVE;
+    }
+    status = CRYPTO_LIB_ERR_FAIL_SA_SAVE;
+
+    struct stat info;
+    int         exists = fstatat(directory, CRYPTO_SA_SAVE, &info, AT_SYMLINK_NOFOLLOW);
+    if ((exists == 0 && !sa_is_owned_regular_file(&info)) || (exists != 0 && errno != ENOENT))
+    {
+        close(directory);
+        return status;
     }
 
-    if (status == CRYPTO_LIB_SUCCESS)
+    char temporary[64];
+    int  fd = -1;
+    // Exclusive creation also skips temporary files left by an interrupted writer.
+    for (unsigned attempt = 0; attempt < 128; attempt++)
     {
-        success_flag = fwrite(sa, SA_SIZE, NUM_SA, sa_save_file);
-
-        if (success_flag)
+        snprintf(temporary, sizeof(temporary), ".%s.%ld.%u", CRYPTO_SA_SAVE, (long)getpid(), attempt);
+        fd = openat(directory, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR);
+        if (fd >= 0 || errno != EEXIST)
         {
-            status = CRYPTO_LIB_SUCCESS;
-
-#ifdef SA_DEBUG
-            printf("SA Written Successfully to file!\n");
-#endif
-        }
-        else
-        {
-            status = CRYPTO_LIB_ERR_FAIL_SA_SAVE;
-#ifdef SA_DEBUG
-            printf("ERROR: SA Write FAILED!\n");
-#endif
+            break;
         }
     }
-    fclose(sa_save_file);
+    if (fd < 0)
+    {
+        close(directory);
+        return status;
+    }
 
+    FILE *file = fdopen(fd, "wb");
+    if (file != NULL)
+    {
+        int complete = fwrite(sa, SA_SIZE, NUM_SA, file) == NUM_SA && fflush(file) == 0 && fsync(fd) == 0;
+        int closed   = fclose(file);
+        if (complete && closed == 0 && renameat(directory, temporary, directory, CRYPTO_SA_SAVE) == 0)
+        {
+            status = fsync(directory) == 0 ? CRYPTO_LIB_SUCCESS : CRYPTO_LIB_ERR_FAIL_SA_SAVE;
+            close(directory);
+            return status;
+        }
+    }
+    else
+    {
+        close(fd);
+    }
+
+    unlinkat(directory, temporary, 0);
+    close(directory);
     return status;
 }
 
@@ -599,8 +628,11 @@ int32_t sa_populate(void)
     sa[15].gvcid_blk.vcid  = 7;
     sa[15].gvcid_blk.mapid = TYPE_TC;
 
-    int32_t status = sa_perform_save(&sa[0]);
-    return status;
+#ifdef SA_FILE
+    return sa_perform_save(&sa[0]);
+#else
+    return CRYPTO_LIB_SUCCESS;
+#endif
 }
 
 /**
@@ -1931,7 +1963,11 @@ static int32_t sa_setIV(uint16_t spi, char *iv)
     }
 
     SecurityAssociation_t *sa;
-    sa_get_from_spi(spi, &sa);
+    status = sa_get_from_spi(spi, &sa);
+    if (status != CRYPTO_LIB_SUCCESS)
+    {
+        return status;
+    }
 
     if (sa->iv_len < iv_len) // make sure it wont underflow
     {

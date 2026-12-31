@@ -1,29 +1,26 @@
 # Releases
 
-* [v1.3.1](https://github.com/nasa/CryptoLib/releases/tag/v1.3.1)
+Release notes and packaged source are available from the GitHub release/tag pages.
 
-* [v1.3.0](https://github.com/nasa/CryptoLib/releases/tag/v1.3.0)
-
-* [v1.2.3](https://github.com/nasa/CryptoLib/releases/tag/v1.2.3)
-
-* [v1.2.2](https://github.com/nasa/CryptoLib/releases/tag/v1.2.2)
-
-* [v1.2.1](https://github.com/nasa/CryptoLib/releases/tag/v1.2.1)
-
-* [v1.2.0](https://github.com/nasa/CryptoLib/releases/tag/v1.2.0)
-
-* [v1.1.1](https://github.com/nasa/CryptoLib/releases/tag/v1.1.1)
-
-* [v1.0.3](https://github.com/nasa/CryptoLib/releases/tag/v1.0.3)
-
-* [v1.0.2](https://github.com/nasa/CryptoLib/releases/tag/v1.0.2)
-
-* [v1.0.1](https://github.com/nasa/CryptoLib/releases/tag/v1.0.1)
-
-* [v1.0.0](https://github.com/nasa/CryptoLib/releases/tag/v1.0.0)
-
-* [v0.1.0](https://github.com/nasa/CryptoLib/releases/tag/v0.1-engineering-release)
-
-
-
-
+- [v1.5.2](https://github.com/nasa/CryptoLib/releases/tag/v1.5.2)
+- [v1.5.1](https://github.com/nasa/CryptoLib/releases/tag/v1.5.1)
+- [v1.5.0](https://github.com/nasa/CryptoLib/releases/tag/v1.5.0)
+- [v1.4.3](https://github.com/nasa/CryptoLib/releases/tag/v1.4.3)
+- [v1.4.2](https://github.com/nasa/CryptoLib/releases/tag/v1.4.2)
+- [v1.4.1](https://github.com/nasa/CryptoLib/releases/tag/v1.4.1)
+- [v1.4.0](https://github.com/nasa/CryptoLib/releases/tag/v1.4.0)
+- [v1.3.3](https://github.com/nasa/CryptoLib/releases/tag/v1.3.3)
+- [v1.3.2](https://github.com/nasa/CryptoLib/releases/tag/v1.3.2)
+- [v1.3.1](https://github.com/nasa/CryptoLib/releases/tag/v1.3.1)
+- [v1.3.0](https://github.com/nasa/CryptoLib/releases/tag/v1.3.0)
+- [v1.2.3](https://github.com/nasa/CryptoLib/releases/tag/v1.2.3)
+- [v1.2.2](https://github.com/nasa/CryptoLib/releases/tag/v1.2.2)
+- [v1.2.1](https://github.com/nasa/CryptoLib/releases/tag/v1.2.1)
+- [v1.2.0](https://github.com/nasa/CryptoLib/releases/tag/v1.2.0)
+- [v1.1.1](https://github.com/nasa/CryptoLib/releases/tag/v1.1.1)
+- [v1.1.0](https://github.com/nasa/CryptoLib/releases/tag/v1.1.0)
+- [v1.0.3](https://github.com/nasa/CryptoLib/releases/tag/v1.0.3)
+- [v1.0.2](https://github.com/nasa/CryptoLib/releases/tag/v1.0.2)
+- [v1.0.1](https://github.com/nasa/CryptoLib/releases/tag/v1.0.1)
+- [v1.0.0](https://github.com/nasa/CryptoLib/releases/tag/v1.0.0)
+- [v0.1 engineering release](https://github.com/nasa/CryptoLib/releases/tag/v0.1-engineering-release)

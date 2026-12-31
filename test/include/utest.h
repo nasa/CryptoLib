@@ -1105,6 +1105,16 @@ int                     utest_main(int argc, const char *const argv[])
         }
     }
 
+#ifdef CRYPTO_TEST_WORK_DIR
+    /* Resolve runner options in the caller's directory and fixtures in the suite's directory. */
+    extern int crypto_test_enter_work_directory(void);
+    if (crypto_test_enter_work_directory() != 0)
+    {
+        failed = 1;
+        goto cleanup;
+    }
+#endif
+
     for (index = 0; index < utest_state.tests_length; index++)
     {
         if (utest_should_filter_test(filter, utest_state.tests[index].name))
