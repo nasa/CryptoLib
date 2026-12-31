@@ -44,6 +44,25 @@ cmake --install build
 
 Set `-DSYSTEM_INSTALL=ON` to use CMake's normal system prefix, or set `-DCMAKE_INSTALL_PREFIX=/path` explicitly.
 
+### OpenSSL
+
+Enable `-DCRYPTO_OPENSSL=ON` with OpenSSL 3.0 or newer (`libssl-dev` on Ubuntu). Set
+`-DOPENSSL_ROOT_DIR=/path/to/openssl` for a separate installation. Select `CRYPTOGRAPHY_TYPE_OPENSSL`
+in `Crypto_Config_CryptoLib` with `IV_INTERNAL`. The convenience initializers use OpenSSL when enabled
+without libgcrypt. When both are built, they use libgcrypt.
+
+Run `make openssl` to build and test with OpenSSL. The script accepts additional CMake arguments,
+for example `./support/scripts/build_openssl.sh -DOPENSSL_ROOT_DIR=/path/to/openssl -DMULTITHREADED=OFF`.
+
+The backend supports AES-256-GCM, AES-256-CBC, AES-256-CCM, AES-256-GCM-SIV, AES-256-CMAC,
+HMAC-SHA-256 and HMAC-SHA-512, subject to provider availability. CCM and GCM-SIV require authentication.
+CBC accepts 16-byte IVs and zero-extends legacy 12-byte IVs to 16 bytes.
+
+Configure OpenSSL providers and default properties in the application or its OpenSSL configuration.
+When the active OpenSSL context enables FIPS mode, the backend requires `fips=yes` for ciphers, MACs,
+and their underlying digests or ciphers. Unavailable algorithms return `CRYPTO_LIB_ERR_UNSUPPORTED_ECS`
+or `CRYPTO_LIB_ERR_UNSUPPORTED_ACS`. The application owns provider initialization and FIPS configuration.
+
 ### Locating wolfSSL
 
 `CRYPTO_WOLFSSL=ON` requires the wolfSSL development headers and library. CMake searches standard installation
@@ -82,6 +101,7 @@ The repository-level convenience targets rebuild into `./build`:
 
 ```bash
 make internal   # libgcrypt + internal key/MC/SA modules and tests
+make openssl    # OpenSSL 3 + internal key/MC/SA modules and tests
 make kmc        # KMC/MariaDB integration configuration
 make wolf       # libgcrypt + wolfSSL, including the optional ML-KEM tests
 make ep         # internal build with Extended Procedures
@@ -101,6 +121,7 @@ All options below default to `OFF` unless a value is supplied.
 | Option | Purpose |
 | --- | --- |
 | `CRYPTO_LIBGCRYPT` | Compile and link the libgcrypt backend |
+| `CRYPTO_OPENSSL` | Compile and link the OpenSSL 3 backend |
 | `CRYPTO_WOLFSSL` | Compile and link the wolfSSL backend |
 | `CRYPTO_KMC` | Compile the HTTP KMC Crypto Service backend |
 | `CRYPTO_CUSTOM` | Compile a custom cryptography module |

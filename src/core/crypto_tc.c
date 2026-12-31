@@ -2424,7 +2424,8 @@ static int32_t crypto_tc_validate_sa(SecurityAssociation_t *sa)
         return CRYPTO_LIB_ERR_NULL_IV;
     }
     if (crypto_config_global.iv_type == IV_CRYPTO_MODULE &&
-        crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_LIBGCRYPT)
+        (crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_LIBGCRYPT ||
+         crypto_config_global.cryptography_type == CRYPTOGRAPHY_TYPE_OPENSSL))
     {
         return CRYPTO_LIB_ERR_NULL_IV;
     }

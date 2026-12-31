@@ -43,6 +43,14 @@ else()
     list(APPEND LIB_SRC_FILES ${KMC_FILES})
 endif()
 
+if(CRYPTO_OPENSSL)
+    find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+    aux_source_directory(crypto/openssl OPENSSL_FILES)
+else()
+    aux_source_directory(crypto/openssl_stub OPENSSL_FILES)
+endif()
+list(APPEND LIB_SRC_FILES ${OPENSSL_FILES})
+
 if(CRYPTO_WOLFSSL)
     aux_source_directory(crypto/wolfssl WOLFSSL_FILES)
     list(APPEND LIB_SRC_FILES ${WOLFSSL_FILES})
@@ -151,6 +159,10 @@ endif()
 
 if(CRYPTO_LIBGCRYPT)
     target_link_libraries(crypto gcrypt)
+endif()
+
+if(CRYPTO_OPENSSL)
+    target_link_libraries(crypto OpenSSL::Crypto)
 endif()
 
 if(CRYPTO_KMC)

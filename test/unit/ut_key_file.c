@@ -209,7 +209,7 @@ static void check_frame(int *utest_result)
     ASSERT_EQ(0, write_file(KEY_PATH, valid_key, sizeof(valid_key) - 1));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_Key_File(7, KEY_PATH, 32, KEY_ACTIVE));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_CryptoLib(KEY_TYPE_FILE, MC_TYPE_INTERNAL, SA_TYPE_INMEMORY,
-                                                          CRYPTOGRAPHY_TYPE_LIBGCRYPT, IV_INTERNAL));
+                                                          CRYPTOGRAPHY_TYPE_LOCAL, IV_INTERNAL));
     ASSERT_EQ(CRYPTO_LIB_SUCCESS, Crypto_Config_TM(CRYPTO_TM_CREATE_FECF_TRUE, TM_IGNORE_ANTI_REPLAY_TRUE,
                                                    TM_CHECK_FECF_FALSE, 0x3F, SA_INCREMENT_NONTRANSMITTED_IV_TRUE));
     TMGvcidManagedParameters_t mp = {0, 3, 0, TM_NO_FECF, 64, TM_NO_OCF, 1};

@@ -4,7 +4,7 @@
 
 # The "LOCALTGTS" defines the top-level targets that are implemented in this makefile
 # Any other target may also be given, in that case it will simply be passed through.
-LOCALTGTS := all clean debug internal kmc wolf ep minimal
+LOCALTGTS := all clean debug internal kmc wolf openssl ep minimal
 OTHERTGTS := $(filter-out $(LOCALTGTS),$(MAKECMDGOALS))
 
 # As this makefile does not build any real files, treat everything as a PHONY target
@@ -20,6 +20,7 @@ all:
 	$(MAKE) internal
 	$(MAKE) ep
 	$(MAKE) wolf
+	$(MAKE) openssl
 	$(MAKE) kmc
 
 clean:
@@ -40,6 +41,9 @@ kmc: clean
 
 wolf: clean
 	./support/scripts/build_wolf.sh
+
+openssl: clean
+	./support/scripts/build_openssl.sh
 
 ep: clean
 	./support/scripts/build_ep.sh

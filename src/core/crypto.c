@@ -138,6 +138,12 @@ void clean_akref(SecurityAssociation_t *sa)
     }
 }
 
+static int cipher_uses_iv_for_replay(uint32_t cipher)
+{
+    return cipher == CRYPTO_CIPHER_AES256_GCM || cipher == CRYPTO_CIPHER_AES256_GCM_SIV ||
+           cipher == CRYPTO_CIPHER_AES256_CCM;
+}
+
 /**
  * @brief Function: Crypto_Is_AEAD_Algorithm
  * Looks up cipher suite ID and determines if it's an AEAD algorithm. Returns 1 if true, 0 if false;
@@ -151,8 +157,7 @@ uint8_t Crypto_Is_AEAD_Algorithm(uint32_t cipher_suite_id)
     int status = CRYPTO_FALSE;
 
     // Determine if AEAD Algorithm
-    if ((cipher_suite_id == CRYPTO_CIPHER_AES256_GCM) || (cipher_suite_id == CRYPTO_CIPHER_AES256_CBC_MAC) ||
-        (cipher_suite_id == CRYPTO_CIPHER_AES256_GCM_SIV))
+    if (cipher_uses_iv_for_replay(cipher_suite_id) || cipher_suite_id == CRYPTO_CIPHER_AES256_CBC_MAC)
     {
 #ifdef DEBUG
         printf(KYEL "CRYPTO IS AEAD? : TRUE\n" RESET);
@@ -1466,8 +1471,7 @@ int32_t Crypto_Check_Anti_Replay_GCM(SecurityAssociation_t *sa_ptr, uint8_t *iv,
                                      uint8_t increment_nontransmitted)
 {
     int32_t status = CRYPTO_LIB_SUCCESS;
-    if ((sa_ptr->iv_len > 0) &&
-        (sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM || sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM_SIV))
+    if (sa_ptr->iv_len > 0 && cipher_uses_iv_for_replay(sa_ptr->ecs))
     {
         // Check IV Length
         if (sa_ptr->iv_len > IV_SIZE)
@@ -1560,9 +1564,8 @@ int32_t Crypto_Check_Anti_Replay(SecurityAssociation_t *sa_ptr, uint8_t *arsn, u
         status = Crypto_Check_Anti_Replay_GCM(sa_ptr, iv, &iv_valid, increment_nontransmitted);
     }
 
-    // For GCM specifically, if have a valid IV...
-    if ((sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM || sa_ptr->ecs == CRYPTO_CIPHER_AES256_GCM_SIV) &&
-        (iv_valid == CRYPTO_TRUE))
+    int uses_iv = cipher_uses_iv_for_replay(sa_ptr->ecs);
+    if (uses_iv && iv_valid == CRYPTO_TRUE)
     {
         // Using ARSN? Need to be valid to increment both
         if (sa_ptr->arsn_len > 0 && arsn_valid == CRYPTO_TRUE)
@@ -1580,9 +1583,7 @@ int32_t Crypto_Check_Anti_Replay(SecurityAssociation_t *sa_ptr, uint8_t *arsn, u
         }
     }
 
-    // If not GCM, and ARSN is valid - can incrmeent it
-    if ((sa_ptr->ecs != CRYPTO_CIPHER_AES256_GCM && sa_ptr->ecs != CRYPTO_CIPHER_AES256_GCM_SIV) &&
-        arsn_valid == CRYPTO_TRUE && sa_ptr->null_arsn == ARSN_NULL_FALSE && status == CRYPTO_LIB_SUCCESS)
+    if (!uses_iv && arsn_valid == CRYPTO_TRUE && sa_ptr->null_arsn == ARSN_NULL_FALSE && status == CRYPTO_LIB_SUCCESS)
     {
         memcpy(sa_ptr->arsn, arsn, sa_ptr->arsn_len);
     }

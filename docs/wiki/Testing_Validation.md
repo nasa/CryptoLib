@@ -45,10 +45,12 @@ The standard CTest set covers TC, TM, and AOS apply/process paths, global config
 
 - `CRYPTO_EPROC=ON` registers Extended Procedure key-management, SA-management, and monitoring/control tests.
 - `SA_FILE=ON` registers SA persistence tests.
-- `KEY_FILE=ON` registers file-key loading and validation tests. With libgcrypt, internal SAs, and internal monitoring
+- `CRYPTO_OPENSSL=ON` registers `UT_OPENSSL`. Set `CRYPTO_LIBGCRYPT=OFF` to exercise OpenSSL in the shared frame suites.
+  The FIPS rejection test uses an isolated OpenSSL context with only the default provider loaded.
+- `KEY_FILE=ON` registers file-key loading and validation tests. With libgcrypt or OpenSSL, internal SAs, and internal monitoring
   enabled, the same suite also checks a TM AES-GCM round trip and rejection of inactive or missing keys.
 - `KMC_MDB_DB=ON` or `KMC_MDB_RH=ON` registers the KMC/MariaDB test set, including TC, TM, AOS, KMC crypto, MariaDB, and encoding tests.
-- AES-GCM-SIV is omitted from the CTest registration for a wolfSSL build.
+- `UT_AES_GCM_SIV` requires libgcrypt with wolfSSL disabled. `UT_OPENSSL` exercises GCM-SIV when the provider offers it.
 
 Some source files under `test/kmc/` are intentionally not registered because they require unavailable CAM or mTLS environments. `test/CMakeLists.txt` is the source of truth for the tests executed by CTest.
 
