@@ -69,7 +69,8 @@ static EVP_MAC_CTX *new_mac(int8_t acs)
     EVP_MAC_free(mac);
     OSSL_PARAM params[3];
     size_t     count = 0;
-    params[count++] = OSSL_PARAM_construct_utf8_string(cmac ? OSSL_MAC_PARAM_CIPHER : OSSL_MAC_PARAM_DIGEST, algorithm, 0);
+    params[count++] =
+        OSSL_PARAM_construct_utf8_string(cmac ? OSSL_MAC_PARAM_CIPHER : OSSL_MAC_PARAM_DIGEST, algorithm, 0);
     if (query != NULL)
         params[count++] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_PROPERTIES, (char *)query, 0);
     params[count] = OSSL_PARAM_construct_end();
@@ -111,9 +112,8 @@ static int32_t process_mac(uint8_t *out, size_t capacity, const uint8_t *in, siz
         return CRYPTO_LIB_ERR_UNSUPPORTED_ACS;
     uint8_t digest[EVP_MAX_MD_SIZE];
     size_t  digest_len = 0;
-    int32_t status = expected ? CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR : CRYPTO_LIB_ERR_MAC_RETRIEVAL_ERROR;
-    if (tag_len && EVP_MAC_init(ctx, key, key_len, NULL) == 1 &&
-        (!aad_len || EVP_MAC_update(ctx, aad, aad_len) == 1) &&
+    int32_t status     = expected ? CRYPTO_LIB_ERR_MAC_VALIDATION_ERROR : CRYPTO_LIB_ERR_MAC_RETRIEVAL_ERROR;
+    if (tag_len && EVP_MAC_init(ctx, key, key_len, NULL) == 1 && (!aad_len || EVP_MAC_update(ctx, aad, aad_len) == 1) &&
         EVP_MAC_final(ctx, digest, &digest_len, sizeof(digest)) == 1 && tag_len <= digest_len &&
         (!expected || CRYPTO_memcmp(expected, digest, tag_len) == 0))
     {
@@ -143,8 +143,8 @@ static int32_t cryptography_authenticate(uint8_t *out, size_t capacity, uint8_t 
 static int32_t cryptography_validate_authentication(uint8_t *out, size_t capacity, const uint8_t *in, size_t length,
                                                     uint8_t *key, uint32_t key_len, SecurityAssociation_t *sa,
                                                     const uint8_t *iv, uint32_t iv_len, const uint8_t *tag,
-                                                    uint32_t tag_len, const uint8_t *aad, uint32_t aad_len,
-                                                    uint8_t ecs, uint8_t acs, char *cookies)
+                                                    uint32_t tag_len, const uint8_t *aad, uint32_t aad_len, uint8_t ecs,
+                                                    uint8_t acs, char *cookies)
 {
     (void)sa;
     (void)iv;
@@ -162,7 +162,7 @@ static int32_t process_cipher(int encrypt, uint8_t *out, size_t capacity, const 
         return CRYPTO_LIB_ERR_NULL_ECS_PTR;
     if (!in && !length && !encrypt && transform)
     {
-        in = out;
+        in     = out;
         length = capacity;
     }
     if (!key || (length && (!in || !out)) || (aad_len && !aad))
@@ -185,7 +185,7 @@ static int32_t process_cipher(int encrypt, uint8_t *out, size_t capacity, const 
         memcpy(full_iv, sa->iv, prefix);
         if (iv_len)
             memcpy(full_iv + prefix, iv, iv_len);
-        iv = full_iv;
+        iv     = full_iv;
         iv_len = sa->iv_len;
     }
     if (!iv_len)
@@ -209,10 +209,10 @@ static int32_t process_cipher(int encrypt, uint8_t *out, size_t capacity, const 
     EVP_CIPHER *cipher = fetch_cipher(*ecs);
     if (!cipher)
         return CRYPTO_LIB_ERR_UNSUPPORTED_ECS;
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    EVP_CIPHER_CTX *ctx     = EVP_CIPHER_CTX_new();
     size_t          payload = transform ? length : 0;
-    uint8_t        *result = OPENSSL_malloc(payload + EVP_MAX_BLOCK_LENGTH);
-    int32_t         status = encrypt ? CRYPTO_LIB_ERR_ENCRYPTION_ERROR : CRYPTO_LIB_ERR_DECRYPT_ERROR;
+    uint8_t        *result  = OPENSSL_malloc(payload + EVP_MAX_BLOCK_LENGTH);
+    int32_t         status  = encrypt ? CRYPTO_LIB_ERR_ENCRYPTION_ERROR : CRYPTO_LIB_ERR_DECRYPT_ERROR;
     int             written = 0, final_len = 0;
     int             direction = encrypt || (!authenticate && !cbc);
     if (!ctx || !result || EVP_CipherInit_ex2(ctx, cipher, NULL, NULL, direction, NULL) != 1)
@@ -314,17 +314,17 @@ static int32_t cryptography_shutdown(void)
 CryptographyInterface get_cryptography_interface_openssl(void)
 {
     static CryptographyInterfaceStruct interface = {
-        .cryptography_config = cryptography_config,
-        .cryptography_init = cryptography_init,
-        .cryptography_shutdown = cryptography_shutdown,
-        .cryptography_encrypt = cryptography_encrypt,
-        .cryptography_decrypt = cryptography_decrypt,
-        .cryptography_authenticate = cryptography_authenticate,
+        .cryptography_config                  = cryptography_config,
+        .cryptography_init                    = cryptography_init,
+        .cryptography_shutdown                = cryptography_shutdown,
+        .cryptography_encrypt                 = cryptography_encrypt,
+        .cryptography_decrypt                 = cryptography_decrypt,
+        .cryptography_authenticate            = cryptography_authenticate,
         .cryptography_validate_authentication = cryptography_validate_authentication,
-        .cryptography_aead_encrypt = cryptography_aead_encrypt,
-        .cryptography_aead_decrypt = cryptography_aead_decrypt,
-        .cryptography_get_acs_algo = cryptography_get_acs_algo,
-        .cryptography_get_ecs_algo = cryptography_get_ecs_algo,
+        .cryptography_aead_encrypt            = cryptography_aead_encrypt,
+        .cryptography_aead_decrypt            = cryptography_aead_decrypt,
+        .cryptography_get_acs_algo            = cryptography_get_acs_algo,
+        .cryptography_get_ecs_algo            = cryptography_get_ecs_algo,
     };
     return &interface;
 }

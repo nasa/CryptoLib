@@ -640,7 +640,7 @@ UTEST(EP_KEY_MGMT, OTAR_0_140_142_BAD_DECRYPT)
     printf(KGRN "Checking next valid IV && valid ARSN... should be able to receive it... \n" RESET);
     status = Crypto_TC_ProcessSecurity(buffer_OTAR_b, &buffer_OTAR_len, &tc_nist_processed_frame);
     ASSERT_EQ(CRYPTOGRAPHY_TYPE_LOCAL == CRYPTOGRAPHY_TYPE_OPENSSL ? CRYPTO_LIB_ERR_KEY_LENGTH_ERROR
-                                                                  : CRYPTO_LIB_ERR_LIBGCRYPT_ERROR,
+                                                                   : CRYPTO_LIB_ERR_LIBGCRYPT_ERROR,
               status);
     printf("\n");
     Crypto_Shutdown();
