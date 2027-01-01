@@ -24,7 +24,7 @@
 /**
  * CCSDS Compliance Reference:
  * This file implements monitoring and control functions compliant with:
- * - SDLSP-EP 355.1-B-1 (Space Data Link Security Protocol - Extended Procedures) Section 7 (Management)
+ * - SDLSP-EP 355.1-B-1 (Space Data Link Security Protocol - Extended Procedures) Section 5.6 (SDLS Monitoring and Control)
  */
 
 /**
@@ -36,7 +36,7 @@
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.1 (Management Service Primitives)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.1 (Ping)
  */
 int32_t Crypto_MC_ping(uint8_t *ingest)
 {
@@ -67,7 +67,7 @@ int32_t Crypto_MC_ping(uint8_t *ingest)
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.2 (Status Reporting)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.2 (Log Status)
  */
 int32_t Crypto_MC_status(uint8_t *ingest)
 {
@@ -109,7 +109,7 @@ int32_t Crypto_MC_status(uint8_t *ingest)
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.3 (Event Logging)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.3 (Dump Log)
  */
 int32_t Crypto_MC_dump(uint8_t *ingest)
 {
@@ -170,7 +170,7 @@ int32_t Crypto_MC_dump(uint8_t *ingest)
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.3 (Event Logging)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.4 (Erase Log)
  */
 int32_t Crypto_MC_erase(uint8_t *ingest)
 {
@@ -231,7 +231,7 @@ int32_t Crypto_MC_erase(uint8_t *ingest)
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.4 (Self-Test Diagnostics)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.5 (Self-Test)
  */
 int32_t Crypto_MC_selftest(uint8_t *ingest)
 {
@@ -269,7 +269,7 @@ int32_t Crypto_MC_selftest(uint8_t *ingest)
  * @param ingest: uint8_t*
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.2.4 (Anti-Replay Processing)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.5.1.11 (Read Anti-Replay Sequence Number)
  */
 int32_t Crypto_SA_readARSN(uint8_t *ingest)
 {
@@ -377,7 +377,7 @@ int32_t Crypto_SA_readARSN(uint8_t *ingest)
  * Reset all alarm flags
  * @return int32: Success/Failure
  *
- * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 7.3.5 (Alarm Management)
+ * CCSDS Compliance: SDLSP-EP 355.1-B-1 Section 5.6.1.6 (Alarm Flag Reset)
  */
 int32_t Crypto_MC_resetalarm(void)
 { // Reset all alarm flags
